@@ -1,6 +1,6 @@
 import Matter from "matter-js";
 import { CAT } from "./categories";
-import type { LevelDefinition, MagnetSegment } from "../levelData";
+import type { BouncePad, BoostPad, CourseObstacle, LevelDefinition, MagnetSegment } from "../levelData";
 
 const { Bodies } = Matter;
 
@@ -24,6 +24,9 @@ export interface BuiltWorld {
   collectibleBodies: Map<string, Matter.Body>;
   hiddenBodies: Map<string, Matter.Body>;
   checkpointBodies: Map<string, Matter.Body>;
+  obstacleBodies: Map<string, { body: Matter.Body; obstacle: CourseObstacle }>;
+  bouncePadMap: Map<string, Required<BouncePad>>;
+  boostPadMap: Map<string, Required<BoostPad>>;
   hazardBodies: Matter.Body[];
   finishBody: Matter.Body;
   magnetSurfaces: MagnetSurfaceInfo[];
@@ -76,18 +79,57 @@ export function buildWorld(level: LevelDefinition): BuiltWorld {
     staticBodies.push(body);
   }
 
-  // Solid course obstacles that must be jumped over.
-  for (const obstacle of level.obstacles ?? []) {
+  // Solid course obstacles that must be jumped over (crates can be smashed at high speed).
+  const obstacleBodies = new Map<string, { body: Matter.Body; obstacle: CourseObstacle }>();
+  for (const [index, obstacle] of (level.obstacles ?? []).entries()) {
+    const label = `obstacle:${index}:${obstacle.kind}`;
     const body = Bodies.rectangle(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, obstacle.w, obstacle.h, {
       isStatic: true,
       angle: obstacle.angle ?? 0,
       friction: 0.8,
       restitution: 0.05,
-      label: "obstacle",
+      label,
       collisionFilter: { category: CAT.GROUND, mask: 0xffffffff },
       render: { visible: false },
     });
     staticBodies.push(body);
+    obstacleBodies.set(label, { body, obstacle });
+  }
+
+  // Bounce pads (mushroom caps / spring bumpers)
+  const bouncePadMap = new Map<string, Required<BouncePad>>();
+  for (const pad of level.bouncePads ?? []) {
+    const w = pad.w ?? 86;
+    const y = pad.y ?? 560;
+    const power = pad.power ?? 12.5;
+    const resolved: Required<BouncePad> = { id: pad.id, x: pad.x, y, w, power };
+    bouncePadMap.set(pad.id, resolved);
+    const body = Bodies.rectangle(pad.x + w / 2, y - 10, w, 24, {
+      isStatic: true,
+      isSensor: true,
+      label: `bounce:${pad.id}`,
+      collisionFilter: { category: CAT.INTERACTIVE, mask: CAT.PLAYER },
+      render: { visible: false },
+    });
+    sensorBodies.push(body);
+  }
+
+  // Boost pads (speed strips)
+  const boostPadMap = new Map<string, Required<BoostPad>>();
+  for (const pad of level.boostPads ?? []) {
+    const w = pad.w ?? 120;
+    const y = pad.y ?? 560;
+    const power = pad.power ?? 1.45;
+    const resolved: Required<BoostPad> = { id: pad.id, x: pad.x, y, w, power };
+    boostPadMap.set(pad.id, resolved);
+    const body = Bodies.rectangle(pad.x + w / 2, y - 10, w, 24, {
+      isStatic: true,
+      isSensor: true,
+      label: `boost:${pad.id}`,
+      collisionFilter: { category: CAT.INTERACTIVE, mask: CAT.PLAYER },
+      render: { visible: false },
+    });
+    sensorBodies.push(body);
   }
 
   // Magnet surfaces: solid thin body + wider sensor detection zone
@@ -192,6 +234,9 @@ export function buildWorld(level: LevelDefinition): BuiltWorld {
     collectibleBodies,
     hiddenBodies,
     checkpointBodies,
+    obstacleBodies,
+    bouncePadMap,
+    boostPadMap,
     hazardBodies,
     finishBody,
     magnetSurfaces,

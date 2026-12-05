@@ -15,8 +15,16 @@ const HUD_UPDATE_INTERVAL = 1 / 12;
 
 export interface CritterShiftCallbacks {
   onHud: (hud: HudSnapshot) => void;
-  onComplete: (stats: { levelId: string; timeMs: number; energy: number; totalEnergy: number; hidden: number; totalHidden: number }) => void;
-  onEnergyCollected: () => void;
+  onComplete: (stats: {
+    levelId: string;
+    timeMs: number;
+    energy: number;
+    totalEnergy: number;
+    hidden: number;
+    totalHidden: number;
+    hiddenIds: string[];
+  }) => void;
+  onEnergyCollected: (orbId: string) => void;
 }
 
 const FIXED_DT = 1 / 60;
@@ -44,6 +52,11 @@ export class CritterShiftGame {
 
   private collected = new Set<string>();
   private hiddenFound = new Set<string>();
+  private brokenObstacles = new Set<string>();
+  private orbOverrides = new Map<string, { x: number; y: number }>();
+  private padCooldowns = new Map<string, number>();
+  private bounceAnimations = new Map<string, number>();
+  private shakeIntensity = 0;
   private activeCheckpointId: string;
   private activeCheckpointPos: { x: number; y: number };
 
@@ -114,8 +127,15 @@ export class CritterShiftGame {
           if (impact > 0.3) {
             this.particles.spawnBurst(this.player.position.x, this.player.position.y + 14, "#f2e9d8", 6, { gravity: 0.3 });
           }
+          if (impact > 0.45) {
+            this.shakeIntensity = Math.max(this.shakeIntensity, impact * 6);
+          }
         },
         onJump: () => audio.play("jump"),
+        onFlap: () => {
+          audio.play("flap");
+          this.particles.spawnBurst(this.player.position.x, this.player.position.y + 8, "#d7ecff", 4, { gravity: 0.05 });
+        },
         onFormChange: () => audio.play("transform"),
         onMagnetAttach: () => audio.play("magnetAttach"),
         onMagnetDetach: () => audio.play("magnetDetach"),
@@ -265,23 +285,68 @@ export class CritterShiftGame {
     });
   }
 
+  private collectEnergyOrb(id: string, x: number, y: number) {
+    if (this.collected.has(id)) return;
+    this.collected.add(id);
+    this.orbOverrides.delete(id);
+    this.player.refillWings(0.35);
+    audio.play("collect");
+    this.particles.spawnBurst(x, y, "#ffd23f", 10);
+    this.callbacks.onEnergyCollected(id);
+  }
+
   private handlePair(a: Matter.Body, b: Matter.Body) {
     if (!this.isPlayerBody(a)) return;
     const label = b.label;
     if (label.startsWith("collectible:")) {
       const id = label.split(":")[1];
-      if (!this.collected.has(id)) {
-        this.collected.add(id);
-        audio.play("collect");
-        this.particles.spawnBurst(b.position.x, b.position.y, "#ffd23f", 10);
-        this.callbacks.onEnergyCollected();
-      }
+      const pos = this.orbOverrides.get(id) ?? b.position;
+      this.collectEnergyOrb(id, pos.x, pos.y);
     } else if (label.startsWith("hidden:")) {
       const id = label.split(":")[1];
       if (!this.hiddenFound.has(id)) {
         this.hiddenFound.add(id);
+        this.player.refillWings(1);
         audio.play("hidden");
         this.particles.spawnBurst(b.position.x, b.position.y, "#9ef2ff", 18);
+      }
+    } else if (label.startsWith("bounce:")) {
+      const id = label.slice("bounce:".length);
+      if ((this.padCooldowns.get(id) ?? 0) <= 0) {
+        const pad = this.world.bouncePadMap.get(id);
+        if (pad) {
+          this.padCooldowns.set(id, 0.25);
+          this.bounceAnimations.set(id, 1);
+          this.player.applyBounce(pad.power);
+          audio.play("bounce");
+          this.shakeIntensity = Math.max(this.shakeIntensity, 4);
+          this.particles.spawnBurst(b.position.x, b.position.y - 6, "#ff8ad4", 12, { gravity: 0.12 });
+        }
+      }
+    } else if (label.startsWith("boost:")) {
+      const id = label.slice("boost:".length);
+      if ((this.padCooldowns.get(id) ?? 0) <= 0) {
+        const pad = this.world.boostPadMap.get(id);
+        if (pad) {
+          this.padCooldowns.set(id, 0.35);
+          this.player.applyBoost(pad.power);
+          audio.play("boost");
+          this.shakeIntensity = Math.max(this.shakeIntensity, 3);
+          this.particles.spawnBurst(b.position.x, b.position.y - 6, "#5eead4", 12, { gravity: 0.05 });
+        }
+      }
+    } else if (label.endsWith(":crate") && !this.brokenObstacles.has(label)) {
+      const speed = Math.hypot(this.player.velocity.x, this.player.velocity.y);
+      if (speed >= 7.2 || (this.player.form === "glide" && this.player.velocity.y > 3.5)) {
+        const entry = this.world.obstacleBodies.get(label);
+        if (entry) {
+          this.brokenObstacles.add(label);
+          World.remove(this.engine.world, entry.body);
+          audio.play("smash");
+          this.shakeIntensity = Math.max(this.shakeIntensity, 5);
+          this.particles.spawnBurst(entry.body.position.x, entry.body.position.y, "#d99b58", 14, { gravity: 0.25 });
+          this.particles.spawnBurst(entry.body.position.x, entry.body.position.y, "#8a5a36", 8, { gravity: 0.3 });
+        }
       }
     } else if (label.startsWith("checkpoint:")) {
       const id = label.split(":")[1];
@@ -301,7 +366,12 @@ export class CritterShiftGame {
 
   private handleActivePair(a: Matter.Body, b: Matter.Body, normalY: number) {
     if (!this.isPlayerBody(a)) return;
-    if (b.label === "ground" || b.label === "platform" || b.label === "magnet-surface") {
+    if (
+      b.label === "ground"
+      || b.label === "platform"
+      || b.label === "magnet-surface"
+      || b.label.startsWith("obstacle:")
+    ) {
       this.player.markGroundContact(normalY);
     } else if (b.label.startsWith("magnet-zone:")) {
       const id = b.label.split(":")[1];
@@ -320,6 +390,7 @@ export class CritterShiftGame {
   private triggerRespawn() {
     if (this.respawnCooldown > 0) return;
     this.respawnCooldown = 1.2;
+    this.shakeIntensity = Math.max(this.shakeIntensity, 7);
     audio.play("hurt");
     this.particles.spawnBurst(this.player.position.x, this.player.position.y, "#ffffff", 12);
     this.player.respawn(this.activeCheckpointPos.x, this.activeCheckpointPos.y);
@@ -347,6 +418,7 @@ export class CritterShiftGame {
       totalEnergy: this.level.collectibles.length,
       hidden: this.hiddenFound.size,
       totalHidden: this.level.hiddenCollectibles.length,
+      hiddenIds: [...this.hiddenFound],
     });
   }
 
@@ -371,7 +443,21 @@ export class CritterShiftGame {
 
   private fixedUpdate(dt: number) {
     this.respawnCooldown = Math.max(0, this.respawnCooldown - dt);
+    this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 18);
     this.elapsedMs += dt * 1000;
+    for (const [id, cd] of this.padCooldowns) {
+      if (cd - dt <= 0) this.padCooldowns.delete(id);
+      else this.padCooldowns.set(id, cd - dt);
+    }
+    for (const [id, anim] of this.bounceAnimations) {
+      if (anim - dt * 3.5 <= 0) this.bounceAnimations.delete(id);
+      else this.bounceAnimations.set(id, anim - dt * 3.5);
+    }
+
+    const inUpdraft = this.level.flightZones.some(
+      (zone) => this.player.position.x >= zone.startX && this.player.position.x <= zone.endX
+    );
+    this.player.inUpdraft = inUpdraft;
 
     const input: InputState = {
       left: this.keys.left,
@@ -387,15 +473,12 @@ export class CritterShiftGame {
 
     if (this.pendingForm) {
       const nearMagnet = this.player.nearMagnetZones.size > 0;
-      const flightZone = this.level.flightZones.some(
-        (zone) => this.player.position.x >= zone.startX && this.player.position.x <= zone.endX
-      );
       if (this.player.form === "magnet" || this.player.form === "glide") {
         this.player.switchForm("roll", this.world.magnetSurfaces);
       } else if (nearMagnet) {
         this.player.switchForm("magnet", this.world.magnetSurfaces);
-      } else if (flightZone) {
-        this.player.switchForm("glide", this.world.magnetSurfaces, true);
+      } else if (!this.player.grounded || inUpdraft) {
+        this.player.switchForm("glide", this.world.magnetSurfaces, inUpdraft);
       }
       this.pendingForm = false;
     }
@@ -405,18 +488,34 @@ export class CritterShiftGame {
     }
 
     this.player.update(dt, input, this.world.magnetSurfaces);
-    const glideFlightZone = this.level.flightZones.find(
-      (zone) => this.player.position.x >= zone.startX && this.player.position.x <= zone.endX + 80
-    );
-    if (this.player.form === "glide" && (!glideFlightZone || this.player.position.x > glideFlightZone.endX)) {
-      this.player.switchForm("roll", this.world.magnetSurfaces);
+
+    // Subtle orb magnet pull so collecting feels crisp and magnet mode pulls from farther away
+    const pullRadius = this.player.form === "magnet" ? 135 : 52;
+    const px = this.player.position.x;
+    const py = this.player.position.y;
+    for (const c of this.level.collectibles) {
+      if (this.collected.has(c.id)) continue;
+      const cur = this.orbOverrides.get(c.id) ?? { x: c.x, y: c.y };
+      const dx = px - cur.x;
+      const dy = py - cur.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 28) {
+        this.collectEnergyOrb(c.id, cur.x, cur.y);
+      } else if (dist < pullRadius) {
+        const pullSpeed = (this.player.form === "magnet" ? 420 : 260) * dt;
+        const step = Math.min(dist, pullSpeed) / dist;
+        this.orbOverrides.set(c.id, { x: cur.x + dx * step, y: cur.y + dy * step });
+      }
     }
 
-    // dust while rolling fast on the ground
+    // dust while rolling fast on the ground or trail while gliding fast
     this.dustTimer -= dt;
     if (this.player.form === "roll" && this.player.grounded && Math.abs(this.player.velocity.x) > 2.5 && this.dustTimer <= 0) {
       this.dustTimer = 0.07;
       this.particles.spawnDust(this.player.position.x - this.player.facing * 22, this.player.position.y + 16, this.player.facing * Math.sign(this.player.velocity.x || 1));
+    } else if (this.player.form === "glide" && this.dustTimer <= 0 && Math.hypot(this.player.velocity.x, this.player.velocity.y) > 4) {
+      this.dustTimer = 0.09;
+      this.particles.spawnDust(this.player.position.x - this.player.facing * 24, this.player.position.y, this.player.facing);
     }
 
     if (this.player.position.y > this.level.deathY) this.triggerRespawn();
@@ -440,14 +539,16 @@ export class CritterShiftGame {
 
   private emitHud() {
     const nearMagnet = this.player.nearMagnetZones.size > 0;
-    const flightZone = this.level.flightZones.find(
-      (zone) => this.player.position.x >= zone.startX && this.player.position.x <= zone.endX
-    );
+    const inUpdraft = this.player.inUpdraft;
     let message: string | null = null;
-    if (nearMagnet && this.player.form !== "magnet") message = "Press Q to switch to MAGNET near this surface!";
-    else if (this.player.form === "glide") message = "Hold Space to flap across the gap";
-    else if (this.player.form === "magnet" && this.player.attachedSurface) message = "Use ↑ ↓ ← → to choose a rail • Space to detach";
-    else if (flightZone && this.player.form === "roll") message = "Obstacle flight zone · press Q to deploy wings, hold Space to flap";
+    if (nearMagnet && this.player.form !== "magnet") message = "Press Q to snap onto MAGNET rails!";
+    else if (this.player.form === "glide") {
+      message = inUpdraft ? "Updraft thermal! Hold Space to soar" : "Hold Space to flap · press Q to roll";
+    } else if (this.player.form === "magnet" && this.player.attachedSurface) {
+      message = "Use ↑ ↓ ← → to ride rails · Space to launch";
+    } else if (inUpdraft && this.player.form === "roll") {
+      message = "Updraft zone! Press Q to deploy wings with unlimited lift";
+    }
 
     this.callbacks.onHud({
       form: this.player.form,
@@ -465,7 +566,9 @@ export class CritterShiftGame {
       ),
       grounded: this.player.grounded,
       nearMagnetSurface: nearMagnet,
-      canGlide: Boolean(flightZone),
+      canGlide: !this.player.grounded || inUpdraft,
+      wingEnergy: this.player.wingEnergy,
+      inUpdraft,
       magnetAttached: Boolean(this.player.attachedSurface),
       message,
     });
@@ -476,12 +579,18 @@ export class CritterShiftGame {
     ctx.clearRect(0, 0, this.width, this.height);
     drawBackground(ctx, this.width, this.height, this.camX, this.camY, this.timeSec, this.level.background);
 
-    const toX = (x: number) => x - this.camX + this.width / 2;
-    const toY = (y: number) => y - this.camY + this.height / 2;
+    const shakeX = this.shakeIntensity > 0.1 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
+    const shakeY = this.shakeIntensity > 0.1 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
+
+    const toX = (x: number) => x - this.camX + this.width / 2 + shakeX;
+    const toY = (y: number) => y - this.camY + this.height / 2 + shakeY;
 
     renderLevel(ctx, toX, toY, this.width, this.height, this.level, {
       collected: this.collected,
       hiddenFound: this.hiddenFound,
+      brokenObstacles: this.brokenObstacles,
+      orbOverrides: this.orbOverrides,
+      bounceAnimations: this.bounceAnimations,
       activeCheckpointId: this.activeCheckpointId,
       attachedSurfaceId: this.player.attachedSurface?.id ?? null,
       nearMagnetIds: this.player.nearMagnetZones,

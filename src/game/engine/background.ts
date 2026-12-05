@@ -166,12 +166,9 @@ function drawGear(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
     ctx.lineTo(Math.cos(a2) * r * 1.18, Math.sin(a2) * r * 1.18);
   }
   ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2);
-  ctx.fillStyle = "#eef0f500";
-  ctx.globalCompositeOperation = "destination-out";
-  ctx.fill();
+  ctx.moveTo(r * 0.4, 0);
+  ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2, true);
+  ctx.fill("evenodd");
   ctx.restore();
 }
 

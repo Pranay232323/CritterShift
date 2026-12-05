@@ -21,6 +21,7 @@ export interface SaveData {
   bestTimeMs: number | null;
   bestEnergy: number;
   totalEnergyBanked: number;
+  collectedEnergyIds: string[];
   hiddenFound: string[];
   unlockedColors: string[];
   selectedColor: string;
@@ -51,5 +52,7 @@ export interface HudSnapshot {
   nearMagnetSurface: boolean;
   magnetAttached: boolean;
   canGlide: boolean;
+  wingEnergy: number;
+  inUpdraft: boolean;
   message: string | null;
 }

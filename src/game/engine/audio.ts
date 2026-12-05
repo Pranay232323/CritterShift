@@ -5,6 +5,7 @@
 
 type SfxName =
   | "jump"
+  | "flap"
   | "land"
   | "collect"
   | "hidden"
@@ -14,7 +15,10 @@ type SfxName =
   | "checkpoint"
   | "finish"
   | "click"
-  | "hurt";
+  | "hurt"
+  | "bounce"
+  | "boost"
+  | "smash";
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -105,6 +109,19 @@ export class AudioManager {
     switch (name) {
       case "jump":
         this.tone(320, 0.18, "square", 540, 0.25);
+        break;
+      case "flap":
+        this.tone(240, 0.1, "triangle", 420, 0.18);
+        break;
+      case "bounce":
+        this.tone(240, 0.18, "sine", 780, 0.3);
+        break;
+      case "boost":
+        this.tone(280, 0.14, "sawtooth", 860, 0.2);
+        setTimeout(() => this.tone(520, 0.16, "triangle", 1040, 0.22), 50);
+        break;
+      case "smash":
+        this.tone(180, 0.12, "square", 75, 0.28);
         break;
       case "land":
         this.tone(160, 0.12, "sine", 80, 0.3);

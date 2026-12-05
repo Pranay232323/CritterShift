@@ -8,6 +8,7 @@ const DEFAULT_SAVE: SaveData = {
   bestTimeMs: null,
   bestEnergy: 0,
   totalEnergyBanked: 0,
+  collectedEnergyIds: [],
   hiddenFound: [],
   unlockedColors: ["copper"],
   selectedColor: "copper",
@@ -37,9 +38,18 @@ export function loadSave(): SaveData {
       ? parsed.selectedVehicleId
       : DEFAULT_SAVE.selectedVehicleId;
 
+    const hiddenFound = Array.isArray(parsed.hiddenFound)
+      ? [...new Set(parsed.hiddenFound.filter((id: unknown): id is string => typeof id === "string"))]
+      : DEFAULT_SAVE.hiddenFound;
+    const collectedEnergyIds = Array.isArray(parsed.collectedEnergyIds)
+      ? [...new Set(parsed.collectedEnergyIds.filter((id: unknown): id is string => typeof id === "string"))]
+      : DEFAULT_SAVE.collectedEnergyIds;
+
     return {
       ...DEFAULT_SAVE,
       ...parsed,
+      hiddenFound,
+      collectedEnergyIds,
       unlockedLevelIds: [...new Set([...DEFAULT_SAVE.unlockedLevelIds, ...(Array.isArray(parsed.unlockedLevelIds) ? parsed.unlockedLevelIds : [])])],
       selectedLevelId,
       bestTimes: parsed.bestTimes && typeof parsed.bestTimes === "object" ? parsed.bestTimes : {},

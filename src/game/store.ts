@@ -12,6 +12,7 @@ export interface LevelCompleteStats {
   totalEnergy: number;
   hidden: number;
   totalHidden: number;
+  hiddenIds: string[];
   isNewBest: boolean;
 }
 
@@ -27,7 +28,7 @@ interface StoreState {
   selectLevel: (levelId: string) => void;
   selectVehicle: (vehicleId: string) => void;
   purchaseUpgrade: (upgrade: "engine" | "suspension" | "jump") => void;
-  bankEnergy: () => void;
+  bankEnergy: (orbId: string) => void;
   startGame: (levelId?: string) => void;
   restart: () => void;
   updateHud: (hud: HudSnapshot) => void;
@@ -52,6 +53,8 @@ const initialHud: HudSnapshot = {
   nearMagnetSurface: false,
   magnetAttached: false,
   canGlide: false,
+  wingEnergy: 1,
+  inUpdraft: false,
   message: null,
 };
 
@@ -96,8 +99,14 @@ export const useGameStore = create<StoreState>((set, get) => ({
     writeSave(save);
     set({ save });
   },
-  bankEnergy: () => {
-    const save = { ...get().save, totalEnergyBanked: get().save.totalEnergyBanked + 1 };
+  bankEnergy: (orbId) => {
+    const current = get().save;
+    if (current.collectedEnergyIds.includes(orbId)) return;
+    const save = {
+      ...current,
+      totalEnergyBanked: current.totalEnergyBanked + 1,
+      collectedEnergyIds: [...current.collectedEnergyIds, orbId],
+    };
     writeSave(save);
     set({ save });
   },
@@ -123,6 +132,14 @@ export const useGameStore = create<StoreState>((set, get) => ({
     if (save.bestTimeMs === null || stats.timeMs < save.bestTimeMs) save.bestTimeMs = stats.timeMs;
     save.bestEnergy = Math.max(save.bestEnergy, stats.energy);
     save.levelCompletedOnce = true;
+
+    const newlyFoundHidden = stats.hiddenIds.filter((id) => !save.hiddenFound.includes(id));
+    if (newlyFoundHidden.length > 0) {
+      save.hiddenFound = [...save.hiddenFound, ...newlyFoundHidden];
+    }
+    const completionBonus = 10 + newlyFoundHidden.length * 5;
+    save.totalEnergyBanked += completionBonus;
+
     save.bestTimes = {
       ...save.bestTimes,
       [stats.levelId]: Math.min(previousLevelBest ?? Infinity, stats.timeMs),

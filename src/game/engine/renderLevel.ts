@@ -4,11 +4,35 @@ import type { MagnetSurfaceInfo } from "./terrainBuilder";
 export interface LevelRenderOptions {
   collected: Set<string>;
   hiddenFound: Set<string>;
+  brokenObstacles?: Set<string>;
+  orbOverrides?: Map<string, { x: number; y: number }>;
+  bounceAnimations?: Map<string, number>;
   activeCheckpointId: string | null;
   attachedSurfaceId: string | null;
   nearMagnetIds: Set<string>;
   magnetSurfaces: MagnetSurfaceInfo[];
   timeSec: number;
+}
+
+function visibleSlice(chain: { x: number; y: number }[], toX: (x: number) => number, width: number, margin: number) {
+  let lo = 0;
+  let hi = chain.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (toX(chain[mid].x) <= -margin) lo = mid;
+    else hi = mid - 1;
+  }
+  const startIdx = lo;
+
+  lo = startIdx;
+  hi = chain.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (toX(chain[mid].x) >= width + margin) hi = mid;
+    else lo = mid + 1;
+  }
+  const endIdx = lo;
+  return { startIdx, endIdx };
 }
 
 export function renderLevel(
@@ -20,14 +44,55 @@ export function renderLevel(
   level: LevelDefinition,
   opts: LevelRenderOptions
 ) {
+  const margin = 140;
+
+  // Updraft flight zones (visible rising wind ribbons)
+  for (const zone of level.flightZones) {
+    const x1 = toX(zone.startX);
+    const x2 = toX(zone.endX);
+    if (x2 < -margin || x1 > width + margin) continue;
+    const zoneW = Math.max(40, x2 - x1);
+    const visLeft = Math.max(-margin, x1);
+    const visRight = Math.min(width + margin, x2);
+    ctx.save();
+    const updraftGrad = ctx.createLinearGradient(0, height, 0, 80);
+    updraftGrad.addColorStop(0, "rgba(158, 242, 255, 0.03)");
+    updraftGrad.addColorStop(0.5, "rgba(158, 242, 255, 0.12)");
+    updraftGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = updraftGrad;
+    ctx.fillRect(visLeft, 80, visRight - visLeft, height - 80);
+
+    const spacing = 75;
+    const count = Math.ceil(zoneW / spacing);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    for (let i = 0; i < count; i++) {
+      const sx = x1 + i * spacing + 28;
+      if (sx < -40 || sx > width + 40) continue;
+      const cycle = ((opts.timeSec * 90 + i * 73) % 280);
+      const sy = toY(640) - cycle;
+      const sway = Math.sin(opts.timeSec * 3 + i) * 7;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + sway, sy - 24, sx - sway * 0.5, sy - 48);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // Ground chains
   for (const chain of level.groundPolylines) {
     if (chain.length < 2) continue;
+    if (toX(chain[chain.length - 1].x) < -margin || toX(chain[0].x) > width + margin) continue;
+    const { startIdx, endIdx } = visibleSlice(chain, toX, width, margin);
+    if (endIdx <= startIdx) continue;
+
     ctx.beginPath();
-    ctx.moveTo(toX(chain[0].x), toY(chain[0].y));
-    for (let i = 1; i < chain.length; i++) ctx.lineTo(toX(chain[i].x), toY(chain[i].y));
-    ctx.lineTo(toX(chain[chain.length - 1].x), height + 80);
-    ctx.lineTo(toX(chain[0].x), height + 80);
+    ctx.moveTo(toX(chain[startIdx].x), toY(chain[startIdx].y));
+    for (let i = startIdx + 1; i <= endIdx; i++) ctx.lineTo(toX(chain[i].x), toY(chain[i].y));
+    ctx.lineTo(toX(chain[endIdx].x), height + 80);
+    ctx.lineTo(toX(chain[startIdx].x), height + 80);
     ctx.closePath();
     const grad = ctx.createLinearGradient(0, toY(chain[0].y), 0, height);
     grad.addColorStop(0, lighten(level.groundBottom));
@@ -38,8 +103,8 @@ export function renderLevel(
 
     // grass cap
     ctx.beginPath();
-    ctx.moveTo(toX(chain[0].x), toY(chain[0].y));
-    for (let i = 1; i < chain.length; i++) ctx.lineTo(toX(chain[i].x), toY(chain[i].y));
+    ctx.moveTo(toX(chain[startIdx].x), toY(chain[startIdx].y));
+    for (let i = startIdx + 1; i <= endIdx; i++) ctx.lineTo(toX(chain[i].x), toY(chain[i].y));
     ctx.lineWidth = 10;
     ctx.strokeStyle = level.groundTop;
     ctx.lineCap = "round";
@@ -53,19 +118,26 @@ export function renderLevel(
   // Platforms
   for (const p of level.platforms) {
     const x = toX(p.x);
+    const pad = p.angle ? Math.hypot(p.w, p.h) : 0;
+    if (x + p.w + pad < -margin || x - pad > width + margin) continue;
     const y = toY(p.y);
+    ctx.save();
+    ctx.translate(x + p.w / 2, y + p.h / 2);
+    if (p.angle) ctx.rotate(p.angle);
     ctx.fillStyle = level.groundBottom;
-    ctx.fillRect(x, y, p.w, p.h);
+    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
     ctx.fillStyle = level.groundTop;
-    ctx.fillRect(x, y - 4, p.w, 6);
+    ctx.fillRect(-p.w / 2, -p.h / 2 - 4, p.w, 6);
     ctx.strokeStyle = lighten(level.groundBottom);
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, p.w, p.h);
+    ctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    ctx.restore();
   }
 
   // Hazards (spike strip)
   for (const h of level.hazards) {
     const baseX = toX(h.x);
+    if (baseX + h.w < -margin || baseX > width + margin) continue;
     const baseY = toY(h.y);
     ctx.fillStyle = "#3a2b22";
     ctx.fillRect(baseX, baseY, h.w, h.h);
@@ -82,37 +154,114 @@ export function renderLevel(
   }
 
   // Solid course obstacles
-  for (const obstacle of level.obstacles ?? []) {
+  for (const [index, obstacle] of (level.obstacles ?? []).entries()) {
+    if (opts.brokenObstacles?.has(`obstacle:${index}:${obstacle.kind}`)) continue;
     const x = toX(obstacle.x);
+    const pad = obstacle.angle ? Math.hypot(obstacle.w, obstacle.h) : 0;
+    if (x + obstacle.w + pad < -margin || x - pad > width + margin) continue;
     const y = toY(obstacle.y);
+    const hw = obstacle.w / 2;
+    const hh = obstacle.h / 2;
     ctx.save();
+    ctx.translate(x + hw, y + hh);
+    if (obstacle.angle) ctx.rotate(obstacle.angle);
     ctx.fillStyle = obstacle.kind === "tower" ? "#5d416e" : obstacle.kind === "barrier" ? "#b35b3e" : "#8a5a36";
     ctx.strokeStyle = "#2c2550";
     ctx.lineWidth = 3;
-    ctx.fillRect(x, y, obstacle.w, obstacle.h);
-    ctx.strokeRect(x, y, obstacle.w, obstacle.h);
+    ctx.fillRect(-hw, -hh, obstacle.w, obstacle.h);
+    ctx.strokeRect(-hw, -hh, obstacle.w, obstacle.h);
 
     if (obstacle.kind === "tower") {
       ctx.fillStyle = "#ffd23f";
-      ctx.fillRect(x + obstacle.w * 0.22, y + obstacle.h * 0.18, obstacle.w * 0.56, 6);
-      ctx.fillRect(x + obstacle.w * 0.22, y + obstacle.h * 0.52, obstacle.w * 0.56, 6);
+      ctx.fillRect(-hw + obstacle.w * 0.22, -hh + obstacle.h * 0.18, obstacle.w * 0.56, 6);
+      ctx.fillRect(-hw + obstacle.w * 0.22, -hh + obstacle.h * 0.52, obstacle.w * 0.56, 6);
     } else if (obstacle.kind === "barrier") {
       ctx.strokeStyle = "#ffd23f";
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(x + 5, y + obstacle.h - 5);
-      ctx.lineTo(x + obstacle.w - 5, y + 5);
-      ctx.moveTo(x + 5, y + 5);
-      ctx.lineTo(x + obstacle.w - 5, y + obstacle.h - 5);
+      ctx.moveTo(-hw + 5, hh - 5);
+      ctx.lineTo(hw - 5, -hh + 5);
+      ctx.moveTo(-hw + 5, -hh + 5);
+      ctx.lineTo(hw - 5, hh - 5);
       ctx.stroke();
     } else {
       ctx.strokeStyle = "#d99b58";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x + 5, y + 5);
-      ctx.lineTo(x + obstacle.w - 5, y + obstacle.h - 5);
-      ctx.moveTo(x + obstacle.w - 5, y + 5);
-      ctx.lineTo(x + 5, y + obstacle.h - 5);
+      ctx.moveTo(-hw + 5, -hh + 5);
+      ctx.lineTo(hw - 5, hh - 5);
+      ctx.moveTo(hw - 5, -hh + 5);
+      ctx.lineTo(-hw + 5, hh - 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Boost pads
+  for (const pad of level.boostPads ?? []) {
+    const w = pad.w ?? 120;
+    const x = toX(pad.x);
+    if (x + w < -margin || x > width + margin) continue;
+    const y = toY(pad.y ?? 560);
+    ctx.save();
+    ctx.fillStyle = "#1c2c44";
+    ctx.fillRect(x, y - 8, w, 10);
+    ctx.strokeStyle = "#5eead4";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y - 8, w, 10);
+    const chevronPhase = (opts.timeSec * 60) % 22;
+    ctx.strokeStyle = "#ffd23f";
+    ctx.lineWidth = 2.5;
+    for (let cx = x + 10 + chevronPhase; cx < x + w - 8; cx += 22) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 5, y - 6);
+      ctx.lineTo(cx + 2, y - 3);
+      ctx.lineTo(cx - 5, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Bounce pads (mushroom caps in Mushroom Hollow, spring pads elsewhere)
+  for (const pad of level.bouncePads ?? []) {
+    const w = pad.w ?? 86;
+    const x = toX(pad.x);
+    if (x + w < -margin || x > width + margin) continue;
+    const y = toY(pad.y ?? 560);
+    const bounceAnim = opts.bounceAnimations?.get(pad.id) ?? 0;
+    const squashY = 1 - Math.sin(bounceAnim * Math.PI) * 0.25;
+    const cx = x + w / 2;
+    ctx.save();
+    ctx.translate(cx, y);
+    ctx.scale(1 + (1 - squashY) * 0.35, squashY);
+    if (level.background.scenery === "hollow") {
+      // Mushroom stem + bouncy spotted cap
+      ctx.fillStyle = "#f7ead9";
+      ctx.fillRect(-w * 0.16, -12, w * 0.32, 16);
+      ctx.fillStyle = "#ff5fae";
+      ctx.beginPath();
+      ctx.ellipse(0, -14, w * 0.5, 13, 0, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#8a295d";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = "#fff5fa";
+      ctx.beginPath();
+      ctx.arc(-w * 0.2, -20, 3.5, 0, Math.PI * 2);
+      ctx.arc(w * 0.05, -22, 4, 0, Math.PI * 2);
+      ctx.arc(w * 0.24, -19, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Brass spring pad
+      ctx.fillStyle = "#3a455c";
+      ctx.fillRect(-w * 0.42, -7, w * 0.84, 9);
+      ctx.fillStyle = "#ffbe3b";
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.48, -17, w * 0.96, 11, 5);
+      ctx.fill();
+      ctx.strokeStyle = "#7a4a00";
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
     ctx.restore();
@@ -121,8 +270,9 @@ export function renderLevel(
   // Magnet surfaces
   for (const surf of opts.magnetSurfaces) {
     const x1 = toX(surf.x1);
-    const y1 = toY(surf.y1);
     const x2 = toX(surf.x2);
+    if (Math.max(x1, x2) < -margin || Math.min(x1, x2) > width + margin) continue;
+    const y1 = toY(surf.y1);
     const y2 = toY(surf.y2);
     const isActive = opts.attachedSurfaceId === surf.id;
     const isNear = opts.nearMagnetIds.has(surf.id);
@@ -163,16 +313,22 @@ export function renderLevel(
   // Collectibles
   for (const c of level.collectibles) {
     if (opts.collected.has(c.id)) continue;
-    drawOrb(ctx, toX(c.x), toY(c.y), opts.timeSec, "#ffd23f", "#ff9a3f", 13);
+    const pos = opts.orbOverrides?.get(c.id) ?? c;
+    const cx = toX(pos.x);
+    if (cx < -margin || cx > width + margin) continue;
+    drawOrb(ctx, cx, toY(pos.y), opts.timeSec, "#ffd23f", "#ff9a3f", 13);
   }
   for (const c of level.hiddenCollectibles) {
     if (opts.hiddenFound.has(c.id)) continue;
-    drawOrb(ctx, toX(c.x), toY(c.y), opts.timeSec, "#9ef2ff", "#4fc3ff", 17, true);
+    const cx = toX(c.x);
+    if (cx < -margin || cx > width + margin) continue;
+    drawOrb(ctx, cx, toY(c.y), opts.timeSec, "#9ef2ff", "#4fc3ff", 17, true);
   }
 
   // Checkpoints
   for (const cp of level.checkpoints) {
     const x = toX(cp.x);
+    if (x < -margin || x > width + margin) continue;
     const y = toY(cp.y + 70);
     const active = opts.activeCheckpointId === cp.id;
     ctx.strokeStyle = "#5a4634";
@@ -198,29 +354,31 @@ export function renderLevel(
   // Finish gate
   {
     const x = toX(level.finish.x);
-    const y = toY(level.finish.y);
-    const h = level.finish.h;
-    ctx.save();
-    ctx.strokeStyle = "#7a5230";
-    ctx.lineWidth = 14;
-    ctx.beginPath();
-    ctx.moveTo(x - level.finish.w / 2, y + h / 2);
-    ctx.lineTo(x - level.finish.w / 2, y - h / 2);
-    ctx.lineTo(x + level.finish.w / 2, y - h / 2);
-    ctx.lineTo(x + level.finish.w / 2, y + h / 2);
-    ctx.stroke();
-    ctx.fillStyle = "#ffd23f";
-    for (let i = 0; i < 5; i++) {
-      const fx = x - level.finish.w / 2 + (i / 4) * level.finish.w;
+    if (x + level.finish.w >= -margin && x - level.finish.w <= width + margin) {
+      const y = toY(level.finish.y);
+      const h = level.finish.h;
+      ctx.save();
+      ctx.strokeStyle = "#7a5230";
+      ctx.lineWidth = 14;
       ctx.beginPath();
-      ctx.arc(fx, y - h / 2, 8, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(x - level.finish.w / 2, y + h / 2);
+      ctx.lineTo(x - level.finish.w / 2, y - h / 2);
+      ctx.lineTo(x + level.finish.w / 2, y - h / 2);
+      ctx.lineTo(x + level.finish.w / 2, y + h / 2);
+      ctx.stroke();
+      ctx.fillStyle = "#ffd23f";
+      for (let i = 0; i < 5; i++) {
+        const fx = x - level.finish.w / 2 + (i / 4) * level.finish.w;
+        ctx.beginPath();
+        ctx.arc(fx, y - h / 2, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#2c2550";
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FINISH", x, y - h / 2 - 18);
+      ctx.restore();
     }
-    ctx.fillStyle = "#2c2550";
-    ctx.font = "bold 20px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("FINISH", x, y - h / 2 - 18);
-    ctx.restore();
   }
 
   // Landmark signposts

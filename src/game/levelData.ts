@@ -17,6 +17,22 @@ export interface CourseObstacle extends Rect {
   kind: "crate" | "barrier" | "tower";
 }
 
+export interface BouncePad {
+  id: string;
+  x: number;
+  y?: number;
+  w?: number;
+  power?: number;
+}
+
+export interface BoostPad {
+  id: string;
+  x: number;
+  y?: number;
+  w?: number;
+  power?: number;
+}
+
 export interface MagnetSegment {
   x1: number;
   y1: number;
@@ -56,6 +72,8 @@ export interface LevelDefinition {
   platforms: Rect[];
   hazards: Rect[];
   obstacles?: CourseObstacle[];
+  bouncePads?: BouncePad[];
+  boostPads?: BoostPad[];
   magnetSegments: MagnetSegment[];
   collectibles: Collectible[];
   hiddenCollectibles: Collectible[];
@@ -217,6 +235,14 @@ const garden: LevelDefinition = {
   groundPolylines: gardenGround,
   platforms: gardenPlatforms,
   hazards: gardenHazards,
+  bouncePads: [
+    { id: "g-bounce-1", x: 2440, w: 86, power: 12.5 },
+    { id: "g-bounce-2", x: 6040, w: 86, power: 12 },
+  ],
+  boostPads: [
+    { id: "g-boost-1", x: 1320, w: 120, power: 1.45 },
+    { id: "g-boost-2", x: 3720, w: 120, power: 1.45 },
+  ],
   magnetSegments: gardenMagnets,
   collectibles: gardenCollectibles,
   hiddenCollectibles: gardenHidden,
@@ -287,6 +313,18 @@ const hollow: LevelDefinition = {
     { x: 1900, y: 680, w: 300, h: 60 },
     { x: 4400, y: 700, w: 400, h: 70 },
     { x: 6900, y: 680, w: 300, h: 60 },
+  ],
+  bouncePads: [
+    { id: "h-bounce-1", x: 1550, y: 470, w: 96, power: 12.5 },
+    { id: "h-bounce-2", x: 1955, y: 410, w: 96, power: 13 },
+    { id: "h-bounce-3", x: 2860, w: 90, power: 13 },
+    { id: "h-bounce-4", x: 4505, y: 470, w: 96, power: 13 },
+    { id: "h-bounce-5", x: 5520, w: 90, power: 12.5 },
+    { id: "h-bounce-6", x: 6970, y: 460, w: 96, power: 13 },
+  ],
+  boostPads: [
+    { id: "h-boost-1", x: 1320, w: 120, power: 1.45 },
+    { id: "h-boost-2", x: 3920, w: 120, power: 1.45 },
   ],
   magnetSegments: [
     { id: "hollow-wall", x1: 7420, y1: 470, x2: 7420, y2: 230 },
@@ -370,6 +408,14 @@ const canopy: LevelDefinition = {
     { x: 4250, y: 720, w: 400, h: 80 },
     { x: 8000, y: 700, w: 420, h: 70 },
   ],
+  bouncePads: [
+    { id: "c-bounce-1", x: 2350, w: 90, power: 12.5 },
+    { id: "c-bounce-2", x: 6540, w: 90, power: 13.5 },
+  ],
+  boostPads: [
+    { id: "c-boost-1", x: 560, w: 130, power: 1.5 },
+    { id: "c-boost-2", x: 5250, w: 130, power: 1.5 },
+  ],
   magnetSegments: [
     { id: "canopy-rise", x1: 9250, y1: 430, x2: 9250, y2: 180 },
     { id: "canopy-bridge", x1: 9250, y1: 180, x2: 9650, y2: 180 },
@@ -441,6 +487,15 @@ const sunscorch: LevelDefinition = {
   ],
   hazards: [
     { x: 3880, y: 700, w: 420, h: 80 }, { x: 8000, y: 700, w: 500, h: 80 },
+  ],
+  bouncePads: [
+    { id: "s-bounce-1", x: 3160, w: 90, power: 13 },
+    { id: "s-bounce-2", x: 7750, w: 90, power: 13.5 },
+  ],
+  boostPads: [
+    { id: "s-boost-1", x: 2100, w: 130, power: 1.5 },
+    { id: "s-boost-2", x: 6500, w: 130, power: 1.5 },
+    { id: "s-boost-3", x: 11100, w: 130, power: 1.55 },
   ],
   magnetSegments: [
     { id: "dune-climb", x1: 10100, y1: 470, x2: 10100, y2: 250 },
@@ -515,6 +570,15 @@ const frostpeak: LevelDefinition = {
   hazards: [
     { x: 1420, y: 700, w: 420, h: 80 }, { x: 4700, y: 700, w: 500, h: 80 },
     { x: 8750, y: 700, w: 300, h: 80 }, { x: 12400, y: 700, w: 450, h: 80 },
+  ],
+  bouncePads: [
+    { id: "f-bounce-1", x: 4400, w: 90, power: 13 },
+    { id: "f-bounce-2", x: 11780, w: 90, power: 13.5 },
+  ],
+  boostPads: [
+    { id: "f-boost-1", x: 560, w: 130, power: 1.5 },
+    { id: "f-boost-2", x: 7720, w: 130, power: 1.55 },
+    { id: "f-boost-3", x: 13800, w: 140, power: 1.6 },
   ],
   magnetSegments: [
     { id: "ice-rise", x1: 10700, y1: 440, x2: 10700, y2: 190 },
@@ -630,6 +694,23 @@ function makeExpedition(index: number): LevelDefinition {
     const x = 500 + Math.round((end - 1000) * (collectibleIndex + 1) / 19);
     return { id: `exp${number}-energy-${collectibleIndex}`, x, y: BASELINE - 70 - ((collectibleIndex + index) % 4) * 34 };
   });
+  const bouncePads: BouncePad[] = gaps.map((gap, gapIndex) => ({
+    id: `exp${number}-bounce-${gapIndex}`,
+    x: gap + 150,
+    y: 460 - ((index + gapIndex) % 3) * 35,
+    w: 94,
+    power: 13,
+  }));
+  const boostPads: BoostPad[] = [
+    ...gaps.map((gap, gapIndex) => ({
+      id: `exp${number}-boost-gap-${gapIndex}`,
+      x: gap - 190,
+      w: 125,
+      power: 1.48,
+    })),
+    { id: `exp${number}-boost-mid-1`, x: Math.round(end * 0.48), w: 135, power: 1.55 },
+    { id: `exp${number}-boost-mid-2`, x: Math.round(end * 0.82), w: 135, power: 1.55 },
+  ];
   return {
     id: `expedition-${number}`,
     name: ["Copper Circuit", "Moonlit Hollow", "Verdant Switchback", "Sunflare Run", "Glacier Relay"][index % 5] + ` ${number}`,
@@ -644,6 +725,8 @@ function makeExpedition(index: number): LevelDefinition {
     platforms,
     hazards,
     obstacles,
+    bouncePads,
+    boostPads,
     magnetSegments: [
       { id: `exp${number}-magnet-rise`, x1: magnetX, y1: 470, x2: magnetX, y2: 190 + (index % 3) * 20 },
       { id: `exp${number}-magnet-ceiling`, x1: magnetX, y1: 190 + (index % 3) * 20, x2: magnetX + 360 + index * 12, y2: 190 + (index % 3) * 20 },
@@ -670,8 +753,7 @@ function makeExpedition(index: number): LevelDefinition {
   };
 }
 
-function surfaceYAt(level: LevelDefinition, x: number): number {
-  let closest = { distance: Number.POSITIVE_INFINITY, y: BASELINE };
+function surfaceYOnSegment(level: LevelDefinition, x: number): number | null {
   for (const chain of level.groundPolylines) {
     for (let index = 0; index < chain.length - 1; index++) {
       const a = chain[index];
@@ -682,10 +764,19 @@ function surfaceYAt(level: LevelDefinition, x: number): number {
         const t = (x - a.x) / (b.x - a.x || 1);
         return a.y + (b.y - a.y) * t;
       }
-      for (const point of [a, b]) {
-        const distance = Math.abs(point.x - x);
-        if (distance < closest.distance) closest = { distance, y: point.y };
-      }
+    }
+  }
+  return null;
+}
+
+function surfaceYAt(level: LevelDefinition, x: number): number {
+  const exact = surfaceYOnSegment(level, x);
+  if (exact !== null) return exact;
+  let closest = { distance: Number.POSITIVE_INFINITY, y: BASELINE };
+  for (const chain of level.groundPolylines) {
+    for (const point of chain) {
+      const distance = Math.abs(point.x - x);
+      if (distance < closest.distance) closest = { distance, y: point.y };
     }
   }
   return closest.y;
@@ -713,6 +804,18 @@ function alignLevelSpawns(level: LevelDefinition): LevelDefinition {
     checkpoints: level.checkpoints.map((checkpoint) => ({
       ...checkpoint,
       y: surfaceYAt(level, checkpoint.x) - 24,
+    })),
+    landmarks: level.landmarks.map((landmark) => ({
+      ...landmark,
+      y: surfaceYOnSegment(level, landmark.x) ?? landmark.y,
+    })),
+    bouncePads: level.bouncePads?.map((pad) => ({
+      ...pad,
+      y: pad.y ?? surfaceYAt(level, pad.x + (pad.w ?? 86) / 2),
+    })),
+    boostPads: level.boostPads?.map((pad) => ({
+      ...pad,
+      y: pad.y ?? surfaceYAt(level, pad.x + (pad.w ?? 120) / 2),
     })),
   };
 }

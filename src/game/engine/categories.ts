@@ -7,4 +7,5 @@ export const CAT = {
   CHECKPOINT: 0x0010,
   FINISH: 0x0020,
   MAGNET_ZONE: 0x0040,
+  INTERACTIVE: 0x0080,
 } as const;

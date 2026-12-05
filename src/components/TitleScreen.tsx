@@ -1,6 +1,6 @@
 import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
-import { LEVELS } from "../game/levelData";
+import { FIRST_LEVEL_ID, LEVELS } from "../game/levelData";
 
 export default function TitleScreen() {
   const startGame = useGameStore((s) => s.startGame);
@@ -10,7 +10,10 @@ export default function TitleScreen() {
   const selectLevel = useGameStore((s) => s.selectLevel);
   const toggleMute = useGameStore((s) => s.toggleMute);
 
-  const bestTime = save.bestTimeMs !== null ? formatTime(save.bestTimeMs) : "—";
+  const levelBestMs =
+    save.bestTimes[selectedLevelId] ??
+    (selectedLevelId === FIRST_LEVEL_ID ? save.bestTimeMs : null);
+  const bestTime = levelBestMs !== null ? formatTime(levelBestMs) : "—";
   const selectedLevel = LEVELS.find((level) => level.id === selectedLevelId) ?? LEVELS[0];
 
   return (
@@ -97,7 +100,7 @@ export default function TitleScreen() {
           {save.muted ? "🔇 Sound Off" : "🔊 Sound On"}
         </button>
 
-        <div className="mt-1 text-sm font-semibold text-white/80">Best Time: {bestTime} · Energy Banked: {save.totalEnergyBanked}⚡</div>
+        <div className="mt-1 text-sm font-semibold text-white/80">World Best: {bestTime} · Energy Banked: {save.totalEnergyBanked}⚡</div>
       </div>
 
       <div className="relative z-10 w-full max-w-2xl rounded-2xl bg-black/35 p-4 text-white ring-1 ring-white/20 backdrop-blur-sm">

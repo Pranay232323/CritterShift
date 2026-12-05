@@ -92,16 +92,34 @@ export default function HUD({
       {/* Form indicator */}
       <div className="absolute bottom-20 left-3 flex flex-col items-start gap-2 sm:bottom-4 sm:left-4">
         <div
-          className="flex items-center gap-2 rounded-2xl px-3 py-2 ring-2 backdrop-blur-sm transition-colors"
+          className="flex flex-col gap-1.5 rounded-2xl px-3 py-2 ring-2 backdrop-blur-sm transition-colors"
           style={{ backgroundColor: `${meta.color}33`, borderColor: meta.color, boxShadow: `0 0 18px ${meta.color}55` }}
         >
-          <span className="text-xl" style={{ color: meta.color }}>
-            {meta.icon}
-          </span>
-          <span className="text-sm font-extrabold tracking-wider text-white">{meta.label}</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xl" style={{ color: meta.color }}>
+              {meta.icon}
+            </span>
+            <span className="text-sm font-extrabold tracking-wider text-white">{meta.label}</span>
+          </div>
+          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-black/40">
+            <div
+              className={`h-full rounded-full transition-[width] duration-75 ${
+                hud.inUpdraft ? "bg-cyan-300" : "bg-sky-300"
+              }`}
+              style={{ width: `${Math.round(hud.wingEnergy * 100)}%` }}
+            />
+          </div>
         </div>
         <div className="rounded-xl bg-black/30 px-2.5 py-1 text-xs font-semibold text-white/80 backdrop-blur-sm">
-          {hud.nearMagnetSurface || hud.form === "magnet" ? "Q · magnet rails" : hud.canGlide ? "Wings · hold jump to flap" : "Roll · wings unlock at gaps"}
+          {hud.nearMagnetSurface || hud.form === "magnet"
+            ? "Q · magnet rails"
+            : hud.inUpdraft
+              ? "Updraft · unlimited wings"
+              : hud.form === "glide"
+                ? "Hold Space to flap · Q to roll"
+                : hud.grounded
+                  ? "Roll · smash crates at high speed"
+                  : "Q · deploy wings mid-air"}
         </div>
         <div className="rounded-xl bg-black/25 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/75 backdrop-blur-sm">
           {hud.grounded ? "On the ground" : "In the air"}
