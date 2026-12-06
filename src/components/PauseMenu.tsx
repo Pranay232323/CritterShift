@@ -1,5 +1,6 @@
 import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
+import { runWithMidgameAd } from "../game/portalActions";
 import { useIsMobileDevice } from "../utils/useTouchMode";
 
 export default function PauseMenu({ onResume, onRestart }: { onResume: () => void; onRestart: () => void }) {
@@ -30,7 +31,7 @@ export default function PauseMenu({ onResume, onRestart }: { onResume: () => voi
               label="↻ Restart Stage"
               onClick={() => {
                 audio.play("click");
-                onRestart();
+                void runWithMidgameAd(() => onRestart());
               }}
               compact
             />
@@ -90,7 +91,7 @@ export default function PauseMenu({ onResume, onRestart }: { onResume: () => voi
             label="↻ Restart Stage"
             onClick={() => {
               audio.play("click");
-              onRestart();
+              void runWithMidgameAd(() => onRestart());
             }}
           />
           <div className="grid grid-cols-2 gap-2">

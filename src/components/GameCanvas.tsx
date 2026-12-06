@@ -25,6 +25,7 @@ export default function GameCanvas() {
   const selectedLevelId = useGameStore((s) => s.selectedLevelId);
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const restart = useGameStore((s) => s.restart);
+  const adPlaying = useGameStore((s) => s.adPlaying);
   const isMobile = useIsMobileDevice();
   const showTouch = useShowTouchControls(save.touchControls);
   const isMobilePortrait = useMobilePortrait();
@@ -82,13 +83,13 @@ export default function GameCanvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep the engine's pause state in sync with UI status & mobile portrait orientation.
+  // Keep the engine's pause state in sync with UI status, ads & mobile portrait orientation.
   useEffect(() => {
     const game = gameRef.current;
     if (!game) return;
-    if (status === "paused" || isMobilePortrait) game.pause();
+    if (status === "paused" || isMobilePortrait || adPlaying) game.pause();
     else if (status === "playing") game.resume();
-  }, [status, isMobilePortrait]);
+  }, [status, isMobilePortrait, adPlaying]);
 
   useEffect(() => {
     audio.setMuted(save.muted);
@@ -107,7 +108,7 @@ export default function GameCanvas() {
   // Escape toggles pause; tab hide / iframe blur auto-pauses and suspends audio cleanly.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Escape") return;
+      if (e.code !== "Escape" || useGameStore.getState().adPlaying) return;
       const current = useGameStore.getState().status;
       if (current === "playing") setStatus("paused");
       else if (current === "paused") setStatus("playing");

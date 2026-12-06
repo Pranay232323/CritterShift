@@ -487,7 +487,9 @@ export class ShiftlingPlayer {
 
     const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const topSpeed = (this.vehicle.maxSpeed + this.upgrades.engine * 0.8) * 1.1;
-    const vx = Matter.Common.clamp(this.chassis.velocity.x + steer * 0.16, -topSpeed, topSpeed);
+    const prevVx = this.chassis.velocity.x;
+    const accel = steer !== 0 && Math.sign(prevVx) === -steer ? 0.42 : 0.18;
+    const vx = Matter.Common.clamp(prevVx + steer * accel, -topSpeed, topSpeed);
 
     let vy = this.chassis.velocity.y;
     if (this.inUpdraft) {
@@ -510,10 +512,10 @@ export class ShiftlingPlayer {
       if (body) Body.setVelocity(body, { x: vx, y: vy });
     }
 
-    // bank angle follows vertical speed + steer for visual feedback
+    // bank angle follows vertical speed + steer cleanly via moveVehicle so wheels stay aligned
     const targetAngle = Matter.Common.clamp(vy * 0.05 + steer * 0.18, -0.55, 0.55);
-    Body.setAngle(this.chassis, this.chassis.angle + (targetAngle - this.chassis.angle) * 0.18);
-    Body.setAngularVelocity(this.chassis, 0);
+    const angleDelta = normalizeAngle(targetAngle - this.chassis.angle) * 0.18;
+    this.moveVehicle({ x: 0, y: 0 }, angleDelta);
 
     this.grounded = this.groundedTimer > 0;
     this.groundedTimer = Math.max(0, this.groundedTimer - dtSec);

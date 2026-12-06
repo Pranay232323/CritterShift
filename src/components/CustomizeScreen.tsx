@@ -4,6 +4,8 @@ import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
 import { getVehicle, VEHICLES } from "../game/vehicles";
 import { drawShiftling } from "../game/engine/drawShiftling";
+import { platformSdk } from "../game/platformSdk";
+import { watchRewardedForEnergy } from "../game/portalActions";
 import { useIsMobileDevice } from "../utils/useTouchMode";
 import type { MovementForm } from "../game/types";
 
@@ -21,6 +23,8 @@ export default function CustomizeScreen() {
 
   const [previewForm, setPreviewForm] = useState<MovementForm>("roll");
   const [mobileTab, setMobileTab] = useState<GarageTab>("vehicles");
+  const [rewardBusy, setRewardBusy] = useState(false);
+  const showRewardButton = platformSdk.supportsAds();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -113,6 +117,19 @@ export default function CustomizeScreen() {
             <span className="rounded bg-amber-400/15 px-2 py-0.5 text-[10px] font-black text-amber-300 ring-1 ring-amber-300/35">
               ⚡ {save.totalEnergyBanked}
             </span>
+            {showRewardButton && (
+              <button
+                disabled={rewardBusy}
+                onClick={async () => {
+                  setRewardBusy(true);
+                  await watchRewardedForEnergy(25);
+                  setRewardBusy(false);
+                }}
+                className="rounded bg-emerald-400/20 px-2 py-0.5 text-[10px] font-black text-emerald-200 ring-1 ring-emerald-400/45 disabled:opacity-50"
+              >
+                📺 +25⚡
+              </button>
+            )}
           </div>
           <button
             onClick={() => {
@@ -309,6 +326,19 @@ export default function CustomizeScreen() {
           <h1 className="text-2xl font-black italic tracking-tight sm:text-3xl">SHIFTLING GARAGE</h1>
         </div>
         <div className="flex items-center gap-2">
+          {showRewardButton && (
+            <button
+              disabled={rewardBusy}
+              onClick={async () => {
+                setRewardBusy(true);
+                await watchRewardedForEnergy(25);
+                setRewardBusy(false);
+              }}
+              className="rounded-2xl bg-emerald-400/20 px-3.5 py-2 text-xs font-black text-emerald-200 ring-1 ring-emerald-400/45 transition hover:bg-emerald-400/30 disabled:opacity-50"
+            >
+              📺 Watch Ad (+25⚡)
+            </button>
+          )}
           <div className="rounded-2xl bg-amber-400/15 px-4 py-2 text-sm font-black text-amber-300 ring-1 ring-amber-300/40">
             ⚡ {save.totalEnergyBanked} Energy
           </div>

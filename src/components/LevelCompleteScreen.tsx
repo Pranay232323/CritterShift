@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
 import { getLevelById, getNextLevel, LEVELS } from "../game/levelData";
+import { platformSdk } from "../game/platformSdk";
+import { runWithMidgameAd, watchRewardedForEnergy } from "../game/portalActions";
 import { useIsMobileDevice } from "../utils/useTouchMode";
 
 function formatTime(ms: number): string {
@@ -20,6 +22,9 @@ export default function LevelCompleteScreen() {
   const startGame = useGameStore((s) => s.startGame);
   const isMobile = useIsMobileDevice();
   const [copied, setCopied] = useState(false);
+  const [rewardBusy, setRewardBusy] = useState(false);
+  const [bonusClaimed, setBonusClaimed] = useState(false);
+  const showRewardButton = platformSdk.supportsAds();
 
   const level = stats ? getLevelById(stats.levelId) : null;
   const nextLevel = stats ? getNextLevel(stats.levelId) : null;
@@ -29,15 +34,16 @@ export default function LevelCompleteScreen() {
   useEffect(() => {
     if (!stats) return;
     const onKey = (e: KeyboardEvent) => {
+      if (useGameStore.getState().adPlaying) return;
       if (e.code === "Enter" || e.code === "Space") {
         e.preventDefault();
         audio.play("click");
-        if (nextLevel) startGame(nextLevel.id);
-        else restart();
+        if (nextLevel) void runWithMidgameAd(() => startGame(nextLevel.id));
+        else void runWithMidgameAd(() => restart());
       } else if (e.code === "KeyR") {
         e.preventDefault();
         audio.play("click");
-        restart();
+        void runWithMidgameAd(() => restart());
       }
     };
     window.addEventListener("keydown", onKey);
@@ -45,6 +51,8 @@ export default function LevelCompleteScreen() {
   }, [stats, nextLevel, startGame, restart]);
 
   if (!stats || !level) return null;
+
+  const extraRewardAmount = Math.max(20, 10 + stats.newStars * 5 + stats.energy);
 
   const shareRun = async () => {
     const starText = "★".repeat(stats.stars) + "☆".repeat(3 - stats.stars);
@@ -105,7 +113,7 @@ export default function LevelCompleteScreen() {
               <button
                 onClick={() => {
                   audio.play("click");
-                  startGame(nextLevel.id);
+                  void runWithMidgameAd(() => startGame(nextLevel.id));
                 }}
                 className="rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3 py-2.5 text-sm font-black text-emerald-950 shadow-[0_3px_0_rgba(16,100,72,0.85)] active:translate-y-0.5 active:shadow-none"
               >
@@ -116,7 +124,7 @@ export default function LevelCompleteScreen() {
               <button
                 onClick={() => {
                   audio.play("click");
-                  restart();
+                  void runWithMidgameAd(() => restart());
                 }}
                 className="rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-3 py-2 text-xs font-extrabold text-amber-950"
               >
@@ -132,6 +140,20 @@ export default function LevelCompleteScreen() {
                 {copied ? "✓ Copied" : "📋 Share"}
               </button>
             </div>
+            {showRewardButton && (
+              <button
+                disabled={rewardBusy || bonusClaimed}
+                onClick={async () => {
+                  setRewardBusy(true);
+                  const ok = await watchRewardedForEnergy(extraRewardAmount);
+                  setRewardBusy(false);
+                  if (ok) setBonusClaimed(true);
+                }}
+                className="rounded-xl bg-emerald-400/20 px-3 py-2 text-xs font-black text-emerald-200 ring-1 ring-emerald-400/45 disabled:opacity-55"
+              >
+                {bonusClaimed ? `✓ +${extraRewardAmount}⚡ Claimed!` : `📺 2× Bonus (+${extraRewardAmount}⚡)`}
+              </button>
+            )}
             <button
               onClick={() => {
                 audio.play("click");
@@ -198,7 +220,7 @@ export default function LevelCompleteScreen() {
             <button
               onClick={() => {
                 audio.play("click");
-                startGame(nextLevel.id);
+                void runWithMidgameAd(() => startGame(nextLevel.id));
               }}
               className="rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 py-3 text-lg font-black text-emerald-950 shadow-[0_4px_0_rgba(16,100,72,0.85)] transition active:translate-y-1 active:shadow-none"
             >
@@ -209,7 +231,7 @@ export default function LevelCompleteScreen() {
             <button
               onClick={() => {
                 audio.play("click");
-                restart();
+                void runWithMidgameAd(() => restart());
               }}
               className="rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-4 py-2.5 text-base font-extrabold text-amber-950 shadow-[0_3px_0_rgba(146,88,0,0.85)] transition active:translate-y-1 active:shadow-none"
             >
@@ -225,6 +247,20 @@ export default function LevelCompleteScreen() {
               {copied ? "✓ Copied!" : "📋 Share"}
             </button>
           </div>
+          {showRewardButton && (
+            <button
+              disabled={rewardBusy || bonusClaimed}
+              onClick={async () => {
+                setRewardBusy(true);
+                const ok = await watchRewardedForEnergy(extraRewardAmount);
+                setRewardBusy(false);
+                if (ok) setBonusClaimed(true);
+              }}
+              className="rounded-xl bg-emerald-400/20 px-5 py-2.5 text-sm font-black text-emerald-200 ring-1 ring-emerald-400/45 transition hover:bg-emerald-400/30 disabled:opacity-55"
+            >
+              {bonusClaimed ? `✓ +${extraRewardAmount}⚡ Bonus Claimed!` : `📺 Watch Ad for +${extraRewardAmount}⚡ Bonus`}
+            </button>
+          )}
           <button
             onClick={() => {
               audio.play("click");

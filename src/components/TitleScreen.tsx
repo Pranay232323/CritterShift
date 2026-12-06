@@ -5,6 +5,8 @@ import { FIRST_LEVEL_ID, LEVELS } from "../game/levelData";
 import { getVehicle, VEHICLES } from "../game/vehicles";
 import { COLOR_SCHEMES, getColorScheme } from "../game/colorSchemes";
 import { drawShiftling } from "../game/engine/drawShiftling";
+import { platformSdk } from "../game/platformSdk";
+import { watchRewardedForEnergy } from "../game/portalActions";
 import { tryLockLandscape } from "../utils/orientation";
 import { useIsMobileDevice, useShowTouchControls } from "../utils/useTouchMode";
 import type { MovementForm } from "../game/types";
@@ -51,6 +53,8 @@ export default function TitleScreen() {
   const [showWorldMap, setShowWorldMap] = useState(false);
   const [chapterTab, setChapterTab] = useState<(typeof CHAPTERS)[number]["id"]>("all");
   const [previewForm, setPreviewForm] = useState<MovementForm>("roll");
+  const [rewardBusy, setRewardBusy] = useState(false);
+  const showRewardButton = platformSdk.supportsAds();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const swipeStartX = useRef<number | null>(null);
 
@@ -232,6 +236,20 @@ export default function TitleScreen() {
               <span className="text-amber-300">⚡</span>
               <span className="tabular-nums">{save.totalEnergyBanked}</span>
             </div>
+            {showRewardButton && (
+              <button
+                disabled={rewardBusy}
+                onClick={async () => {
+                  setRewardBusy(true);
+                  await watchRewardedForEnergy(25);
+                  setRewardBusy(false);
+                }}
+                className="rounded-xl bg-emerald-400/20 px-2 py-1 text-[11px] font-black text-emerald-200 ring-1 ring-emerald-400/45 disabled:opacity-50"
+                title="Watch Ad for +25 Energy"
+              >
+                📺 +25⚡
+              </button>
+            )}
             <button
               onClick={() => {
                 audio.resume();
@@ -503,6 +521,20 @@ export default function TitleScreen() {
             <span className="text-amber-300">⚡</span>
             <span className="tabular-nums">{save.totalEnergyBanked}</span>
           </div>
+          {showRewardButton && (
+            <button
+              disabled={rewardBusy}
+              onClick={async () => {
+                setRewardBusy(true);
+                await watchRewardedForEnergy(25);
+                setRewardBusy(false);
+              }}
+              className="rounded-2xl bg-emerald-400/20 px-3 py-2 text-xs font-black text-emerald-200 ring-1 ring-emerald-400/45 backdrop-blur-md transition hover:bg-emerald-400/30 disabled:opacity-50"
+              title="Watch Ad for +25 Energy"
+            >
+              📺 Free +25⚡
+            </button>
+          )}
           <button
             onClick={() => {
               toggleMute();

@@ -4,6 +4,7 @@ import { loadSave, writeSave } from "./save";
 import { getColorScheme } from "./colorSchemes";
 import { FIRST_LEVEL_ID, getLevelById, getNextLevel } from "./levelData";
 import { getVehicle, VEHICLES } from "./vehicles";
+import { platformSdk } from "./platformSdk";
 
 export interface LevelCompleteStats {
   levelId: string;
@@ -29,6 +30,8 @@ interface StoreState {
   selectedLevelId: string;
   selectedVehicleId: string;
   runToken: number; // bumped on each (re)start so the canvas remounts the engine cleanly
+  adPlaying: boolean;
+  setAdPlaying: (playing: boolean) => void;
   setStatus: (s: GameStatus) => void;
   selectLevel: (levelId: string) => void;
   toggleUnlockAllWorlds: () => void;
@@ -78,6 +81,8 @@ export const useGameStore = create<StoreState>((set, get) => ({
   selectedLevelId: initialSave.selectedLevelId || FIRST_LEVEL_ID,
   selectedVehicleId: initialSave.selectedVehicleId,
   runToken: 0,
+  adPlaying: false,
+  setAdPlaying: (adPlaying) => set({ adPlaying }),
   setStatus: (s) => set({ status: s }),
   selectLevel: (levelId) => {
     const curSave = get().save;
@@ -193,6 +198,9 @@ export const useGameStore = create<StoreState>((set, get) => ({
     const nextLevel = getNextLevel(stats.levelId);
     if (nextLevel && !save.unlockedLevelIds.includes(nextLevel.id)) {
       save.unlockedLevelIds = [...save.unlockedLevelIds, nextLevel.id];
+    }
+    if (stars >= 3) {
+      platformSdk.happytime();
     }
     writeSave(save);
     set({

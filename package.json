@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:crazygames": "vite build --mode crazygames --outDir dist-crazygames",
+    "build:poki": "vite build --mode poki --outDir dist-poki",
     "preview": "vite preview"
   },
   "dependencies": {
