@@ -8,6 +8,29 @@ export function detectTouchHardware(): boolean {
   return (navigator.maxTouchPoints ?? 0) > 0;
 }
 
+export function useIsMobileDevice(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return detectTouchHardware();
+  });
+
+  useEffect(() => {
+    const check = () => setIsMobile(detectTouchHardware());
+    const mq = window.matchMedia?.("(pointer: coarse)");
+    mq?.addEventListener?.("change", check);
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "touch") setIsMobile(true);
+    };
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    return () => {
+      mq?.removeEventListener?.("change", check);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, []);
+
+  return isMobile;
+}
+
 export function useShowTouchControls(mode: TouchControlsMode): boolean {
   const [hasTouch, setHasTouch] = useState<boolean>(() => detectTouchHardware());
 

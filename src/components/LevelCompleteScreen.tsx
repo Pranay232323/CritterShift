@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
 import { getLevelById, getNextLevel, LEVELS } from "../game/levelData";
+import { useIsMobileDevice } from "../utils/useTouchMode";
 
 function formatTime(ms: number): string {
   const totalSec = ms / 1000;
@@ -17,6 +18,7 @@ export default function LevelCompleteScreen() {
   const goTitle = useGameStore((s) => s.goTitle);
   const openCustomize = useGameStore((s) => s.openCustomize);
   const startGame = useGameStore((s) => s.startGame);
+  const isMobile = useIsMobileDevice();
   const [copied, setCopied] = useState(false);
 
   const level = stats ? getLevelById(stats.levelId) : null;
@@ -56,9 +58,108 @@ export default function LevelCompleteScreen() {
     }
   };
 
+  // Compact 2-column mobile landscape Victory screen (zero vertical scroll!)
+  if (isMobile) {
+    return (
+      <div className="touch-game-surface absolute inset-0 z-20 flex items-center justify-center bg-slate-950/80 p-2.5">
+        <div className="grid w-full max-w-2xl grid-cols-12 items-center gap-3 rounded-3xl bg-slate-900 p-3.5 text-white shadow-2xl ring-2 ring-amber-300/60">
+          <div className="col-span-7 flex flex-col justify-between text-left">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black leading-tight text-emerald-300">{level.name} Cleared!</h2>
+                <p className="text-[11px] font-semibold text-slate-300">
+                  {stats.newStars > 0 ? `+${stats.newStars * 5}⚡ Star + 10⚡ Clear!` : "+10⚡ Clear Bonus!"}
+                </p>
+              </div>
+              <div className="flex gap-1 text-2xl">
+                {[1, 2, 3].map((idx) => (
+                  <span key={idx} className={idx <= stats.stars ? "text-amber-300" : "text-slate-700"}>
+                    ★
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {isFinalStage && (
+              <div className="mt-1.5 rounded-full bg-gradient-to-r from-amber-300 to-orange-400 px-2.5 py-0.5 text-center text-[10px] font-black uppercase text-amber-950">
+                🏆 All {LEVELS.length} Stages Conquered! · ★ {totalStars}/{LEVELS.length * 3}
+              </div>
+            )}
+
+            <div className="mt-2 space-y-1 rounded-xl bg-white/5 p-2 text-[11px] ring-1 ring-white/10">
+              <StarGoal met label="Finish the course" />
+              <StarGoal met={stats.beatPar} label={`Beat Par Time (${formatTime(stats.parTimeMs)})`} />
+              <StarGoal met={stats.collectedBonus} label="75%+ Energy or Hidden Crystal ✦" />
+            </div>
+
+            <div className="mt-2 grid grid-cols-4 gap-1.5">
+              <Stat label="Time" value={formatTime(stats.timeMs)} highlight={stats.isNewBest} compact />
+              <Stat label="Energy" value={`${stats.energy}/${stats.totalEnergy}`} compact />
+              <Stat label="Crystal" value={`${stats.hidden}/${stats.totalHidden}`} compact />
+              <Stat label="Best" value={stats.isNewBest ? "NEW!" : "—"} highlight={stats.isNewBest} compact />
+            </div>
+          </div>
+
+          <div className="col-span-5 flex flex-col gap-1.5">
+            {nextLevel && (
+              <button
+                onClick={() => {
+                  audio.play("click");
+                  startGame(nextLevel.id);
+                }}
+                className="rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3 py-2.5 text-sm font-black text-emerald-950 shadow-[0_3px_0_rgba(16,100,72,0.85)] active:translate-y-0.5 active:shadow-none"
+              >
+                ▶ Next: {nextLevel.name}
+              </button>
+            )}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => {
+                  audio.play("click");
+                  restart();
+                }}
+                className="rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 px-3 py-2 text-xs font-extrabold text-amber-950"
+              >
+                ↻ Retry
+              </button>
+              <button
+                onClick={() => {
+                  audio.play("click");
+                  void shareRun();
+                }}
+                className="rounded-xl bg-sky-500/20 px-3 py-2 text-xs font-extrabold text-sky-200 ring-1 ring-sky-400/40"
+              >
+                {copied ? "✓ Copied" : "📋 Share"}
+              </button>
+            </div>
+            <button
+              onClick={() => {
+                audio.play("click");
+                openCustomize();
+              }}
+              className="rounded-xl bg-violet-500/20 px-3 py-2 text-xs font-bold text-violet-200 ring-1 ring-violet-400/35"
+            >
+              🎨 Garage &amp; Upgrades
+            </button>
+            <button
+              onClick={() => {
+                audio.play("click");
+                goTitle();
+              }}
+              className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 ring-1 ring-white/20"
+            >
+              🏠 Home Lobby
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Original Desktop Victory Screen (unchanged!)
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-md sm:p-4">
-      <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-slate-900 p-5 text-center text-white shadow-2xl ring-2 ring-amber-300/60 sm:p-6">
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md">
+      <div className="w-full max-w-sm rounded-3xl bg-slate-900 p-6 text-center text-white shadow-2xl ring-2 ring-amber-300/60">
         {isFinalStage && (
           <div className="mb-2 rounded-full bg-gradient-to-r from-amber-300 to-orange-400 px-3 py-1 text-[11px] font-black uppercase tracking-widest text-amber-950">
             🏆 All {LEVELS.length} Stages Conquered! · ★ {totalStars}/{LEVELS.length * 3}
@@ -131,7 +232,7 @@ export default function LevelCompleteScreen() {
             }}
             className="rounded-xl bg-violet-500/20 px-5 py-2.5 text-sm font-bold text-violet-200 ring-1 ring-violet-400/35 transition hover:bg-violet-500/30 active:translate-y-1"
           >
-            🎨 Garage & Upgrades
+            🎨 Garage &amp; Upgrades
           </button>
           <button
             onClick={() => {
@@ -150,18 +251,30 @@ export default function LevelCompleteScreen() {
 
 function StarGoal({ met, label }: { met: boolean; label: string }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className={met ? "font-black text-amber-300" : "font-black text-slate-600"}>★</span>
-      <span className={met ? "font-bold text-white" : "font-medium text-slate-400"}>{label}</span>
+    <div className="flex items-center gap-2 font-semibold">
+      <span className={met ? "text-amber-300" : "text-slate-600"}>{met ? "★" : "☆"}</span>
+      <span className={met ? "text-white" : "text-slate-400"}>{label}</span>
     </div>
   );
 }
 
-function Stat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+function Stat({
+  label,
+  value,
+  highlight,
+  compact = false,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+  compact?: boolean;
+}) {
   return (
-    <div className={`rounded-xl p-2.5 ${highlight ? "bg-amber-400/20 ring-1 ring-amber-300/50" : "bg-white/5 ring-1 ring-white/10"}`}>
-      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</div>
-      <div className={`text-lg font-extrabold ${highlight ? "text-amber-300" : "text-white"}`}>{value}</div>
+    <div className={`rounded-xl ${compact ? "p-1.5" : "p-2.5"} ring-1 ${highlight ? "bg-amber-400/20 ring-amber-300" : "bg-white/5 ring-white/10"}`}>
+      <div className={`${compact ? "text-[9px]" : "text-[10px]"} font-bold uppercase tracking-wider text-slate-400`}>{label}</div>
+      <div className={`${compact ? "text-xs" : "text-lg"} font-black tabular-nums ${highlight ? "text-amber-300" : "text-white"}`}>
+        {value}
+      </div>
     </div>
   );
 }

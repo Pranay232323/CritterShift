@@ -102,6 +102,15 @@ export class CritterShiftGame {
 
   private timeSec = 0;
   private touchHintsEnabled = false;
+  private fastMobile = false;
+
+  private prevCamX = 0;
+  private prevCamY = 0;
+  private prevPx = 0;
+  private prevPy = 0;
+  private prevAngle = 0;
+  private prevWb: { x: number; y: number; angle: number } | null = null;
+  private prevWf: { x: number; y: number; angle: number } | null = null;
 
   private keydownHandler = (e: KeyboardEvent) => this.onKeyDown(e);
   private keyupHandler = (e: KeyboardEvent) => this.onKeyUp(e);
@@ -116,7 +125,7 @@ export class CritterShiftGame {
     bestGhost: GhostFrame[] = []
   ) {
     this.canvas = canvas;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("2D canvas context unavailable");
     this.ctx = ctx;
     this.callbacks = callbacks;
@@ -125,6 +134,10 @@ export class CritterShiftGame {
     audio.setBiome(level.background.scenery);
     this.camX = level.startPosition.x;
     this.camY = level.startPosition.y - 60;
+    this.prevCamX = this.camX;
+    this.prevCamY = this.camY;
+    this.prevPx = level.startPosition.x;
+    this.prevPy = level.startPosition.y;
     const firstCheckpoint = level.checkpoints[0];
     this.activeCheckpointId = firstCheckpoint?.id ?? "";
     this.activeCheckpointPos = firstCheckpoint
@@ -217,6 +230,10 @@ export class CritterShiftGame {
 
   setTouchHintsEnabled(enabled: boolean) {
     this.touchHintsEnabled = enabled;
+  }
+
+  setFastMobile(enabled: boolean) {
+    this.fastMobile = enabled;
   }
 
   setControl(control: "left" | "right" | "up" | "down" | "jump", active: boolean) {
@@ -497,6 +514,18 @@ export class CritterShiftGame {
   };
 
   private fixedUpdate(dt: number) {
+    this.prevCamX = this.camX;
+    this.prevCamY = this.camY;
+    this.prevPx = this.player.chassis.position.x;
+    this.prevPy = this.player.chassis.position.y;
+    this.prevAngle = this.player.chassis.angle;
+    this.prevWb = this.player.wheelBack
+      ? { x: this.player.wheelBack.position.x, y: this.player.wheelBack.position.y, angle: this.player.wheelBack.angle }
+      : null;
+    this.prevWf = this.player.wheelFront
+      ? { x: this.player.wheelFront.position.x, y: this.player.wheelFront.position.y, angle: this.player.wheelFront.angle }
+      : null;
+
     this.respawnCooldown = Math.max(0, this.respawnCooldown - dt);
     this.recoverFlashTimer = Math.max(0, this.recoverFlashTimer - dt);
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 18);
@@ -612,6 +641,17 @@ export class CritterShiftGame {
       this.hudUpdateAccumulator %= HUD_UPDATE_INTERVAL;
       this.emitHud();
     }
+
+    // Prevent render-interpolation streaks across checkpoint respawns/teleports.
+    if (Math.hypot(this.player.chassis.position.x - this.prevPx, this.player.chassis.position.y - this.prevPy) > 120) {
+      this.prevCamX = this.camX;
+      this.prevCamY = this.camY;
+      this.prevPx = this.player.chassis.position.x;
+      this.prevPy = this.player.chassis.position.y;
+      this.prevAngle = this.player.chassis.angle;
+      this.prevWb = null;
+      this.prevWf = null;
+    }
   }
 
   private emitHud() {
@@ -671,16 +711,19 @@ export class CritterShiftGame {
     const zoom = this.getCameraZoom();
     const viewW = this.width / zoom;
     const viewH = this.height / zoom;
+    const alpha = this.paused || this.levelComplete ? 1 : Math.min(1, Math.max(0, this.accumulator / FIXED_DT));
+    const rCamX = this.prevCamX + (this.camX - this.prevCamX) * alpha;
+    const rCamY = this.prevCamY + (this.camY - this.prevCamY) * alpha;
 
     ctx.save();
     ctx.scale(zoom, zoom);
-    drawBackground(ctx, viewW, viewH, this.camX, this.camY, this.timeSec, this.level.background);
+    drawBackground(ctx, viewW, viewH, rCamX, rCamY, this.timeSec, this.level.background, this.fastMobile);
 
     const shakeX = this.shakeIntensity > 0.1 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
     const shakeY = this.shakeIntensity > 0.1 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
 
-    const toX = (x: number) => x - this.camX + viewW / 2 + shakeX;
-    const toY = (y: number) => y - this.camY + viewH / 2 + shakeY;
+    const toX = (x: number) => x - rCamX + viewW / 2 + shakeX;
+    const toY = (y: number) => y - rCamY + viewH / 2 + shakeY;
 
     renderLevel(ctx, toX, toY, viewW, viewH, this.level, {
       collected: this.collected,
@@ -693,6 +736,7 @@ export class CritterShiftGame {
       nearMagnetIds: this.player.nearMagnetZones,
       magnetSurfaces: this.world.magnetSurfaces,
       timeSec: this.timeSec,
+      fastMobile: this.fastMobile,
     });
 
     this.particles.draw(ctx, toX, toY);
@@ -718,13 +762,23 @@ export class CritterShiftGame {
       ctx.restore();
     }
 
-    const px = toX(this.player.chassis.position.x);
-    const py = toY(this.player.chassis.position.y);
+    const rPx = this.prevPx + (this.player.chassis.position.x - this.prevPx) * alpha;
+    const rPy = this.prevPy + (this.player.chassis.position.y - this.prevPy) * alpha;
+    const px = toX(rPx);
+    const py = toY(rPy);
     const wb = this.player.wheelBack
-      ? { x: toX(this.player.wheelBack.position.x), y: toY(this.player.wheelBack.position.y), angle: this.player.wheelBack.angle }
+      ? {
+          x: toX(this.prevWb ? this.prevWb.x + (this.player.wheelBack.position.x - this.prevWb.x) * alpha : this.player.wheelBack.position.x),
+          y: toY(this.prevWb ? this.prevWb.y + (this.player.wheelBack.position.y - this.prevWb.y) * alpha : this.player.wheelBack.position.y),
+          angle: this.prevWb ? this.prevWb.angle + (this.player.wheelBack.angle - this.prevWb.angle) * alpha : this.player.wheelBack.angle,
+        }
       : null;
     const wf = this.player.wheelFront
-      ? { x: toX(this.player.wheelFront.position.x), y: toY(this.player.wheelFront.position.y), angle: this.player.wheelFront.angle }
+      ? {
+          x: toX(this.prevWf ? this.prevWf.x + (this.player.wheelFront.position.x - this.prevWf.x) * alpha : this.player.wheelFront.position.x),
+          y: toY(this.prevWf ? this.prevWf.y + (this.player.wheelFront.position.y - this.prevWf.y) * alpha : this.player.wheelFront.position.y),
+          angle: this.prevWf ? this.prevWf.angle + (this.player.wheelFront.angle - this.prevWf.angle) * alpha : this.player.wheelFront.angle,
+        }
       : null;
 
     drawShiftling(
@@ -736,7 +790,7 @@ export class CritterShiftGame {
         form: this.player.form,
         vehicleId: this.player.vehicle.id,
         wheelRadius: this.player.vehicle.wheelRadius,
-        angle: this.player.chassis.angle,
+        angle: this.prevAngle + (this.player.chassis.angle - this.prevAngle) * alpha,
         facing: this.player.facing,
         squash: this.player.squash,
         wingT: this.player.wingT,

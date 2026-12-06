@@ -12,6 +12,7 @@ export interface LevelRenderOptions {
   nearMagnetIds: Set<string>;
   magnetSurfaces: MagnetSurfaceInfo[];
   timeSec: number;
+  fastMobile?: boolean;
 }
 
 function visibleSlice(chain: { x: number; y: number }[], toX: (x: number) => number, width: number, margin: number) {
@@ -94,12 +95,17 @@ export function renderLevel(
     ctx.lineTo(toX(chain[endIdx].x), height + 80);
     ctx.lineTo(toX(chain[startIdx].x), height + 80);
     ctx.closePath();
-    const grad = ctx.createLinearGradient(0, toY(chain[0].y), 0, height);
-    grad.addColorStop(0, lighten(level.groundBottom));
-    grad.addColorStop(0.08, level.groundBottom);
-    grad.addColorStop(1, level.groundBottom);
-    ctx.fillStyle = grad;
-    ctx.fill();
+    if (opts.fastMobile) {
+      ctx.fillStyle = level.groundBottom;
+      ctx.fill();
+    } else {
+      const grad = ctx.createLinearGradient(0, toY(chain[0].y), 0, height);
+      grad.addColorStop(0, lighten(level.groundBottom));
+      grad.addColorStop(0.08, level.groundBottom);
+      grad.addColorStop(1, level.groundBottom);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
 
     // grass cap
     ctx.beginPath();
@@ -110,9 +116,11 @@ export function renderLevel(
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.stroke();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = lighten(level.groundTop);
-    ctx.stroke();
+    if (!opts.fastMobile) {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = lighten(level.groundTop);
+      ctx.stroke();
+    }
   }
 
   // Platforms
@@ -319,13 +327,13 @@ export function renderLevel(
     const pos = opts.orbOverrides?.get(c.id) ?? c;
     const cx = toX(pos.x);
     if (cx < -margin || cx > width + margin) continue;
-    drawOrb(ctx, cx, toY(pos.y), opts.timeSec, "#ffd23f", "#ff9a3f", 13);
+    drawOrb(ctx, cx, toY(pos.y), opts.timeSec, "#ffd23f", "#ff9a3f", 13, false, opts.fastMobile);
   }
   for (const c of level.hiddenCollectibles) {
     if (opts.hiddenFound.has(c.id)) continue;
     const cx = toX(c.x);
     if (cx < -margin || cx > width + margin) continue;
-    drawOrb(ctx, cx, toY(c.y), opts.timeSec, "#9ef2ff", "#4fc3ff", 17, true);
+    drawOrb(ctx, cx, toY(c.y), opts.timeSec, "#9ef2ff", "#4fc3ff", 17, true, opts.fastMobile);
   }
 
   // Checkpoints
@@ -409,10 +417,32 @@ function drawOrb(
   colorA: string,
   colorB: string,
   r: number,
-  sparkle = false
+  sparkle = false,
+  fastMobile = false
 ) {
   const bob = Math.sin(t * 3 + x * 0.01) * 5;
   const yy = y + bob;
+  if (fastMobile) {
+    ctx.fillStyle = `${colorA}44`;
+    ctx.beginPath();
+    ctx.arc(x, yy, r * 1.75, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = colorA;
+    ctx.beginPath();
+    ctx.arc(x, yy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffffaa";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffffcc";
+    ctx.beginPath();
+    ctx.arc(x - r * 0.3, yy - r * 0.3, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
   ctx.save();
   const glow = ctx.createRadialGradient(x, yy, 2, x, yy, r * 2.6);
   glow.addColorStop(0, `${colorA}99`);

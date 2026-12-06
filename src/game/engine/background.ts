@@ -15,7 +15,8 @@ export function drawBackground(
   camX: number,
   camY: number,
   timeSec: number,
-  theme: LevelDefinition["background"]
+  theme: LevelDefinition["background"],
+  fastMobile = false
 ) {
   // Sky gradient
   const sky = ctx.createLinearGradient(0, 0, 0, height);
@@ -29,23 +30,34 @@ export function drawBackground(
   ctx.save();
   const sunX = width * 0.82;
   const sunY = height * 0.18;
-  const glow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 220);
-  glow.addColorStop(0, "#fff7d6");
-  glow.addColorStop(1, "#fff7d600");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, width, height);
+  if (fastMobile) {
+    ctx.fillStyle = "rgba(255, 247, 214, 0.28)";
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 150, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 247, 214, 0.55)";
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 72, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    const glow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 220);
+    glow.addColorStop(0, "#fff7d6");
+    glow.addColorStop(1, "#fff7d600");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.restore();
 
   drawCloudLayer(ctx, width, camX * 0.05, 90, 0.00022, 50, 10);
   drawCloudLayer(ctx, width, camX * 0.09, 160, 0.00028, 60, 16);
-  if (theme.scenery === "garden" || theme.scenery === "canopy") {
+  if (!fastMobile && (theme.scenery === "garden" || theme.scenery === "canopy")) {
     drawFarGears(ctx, width, height, camX * 0.18, camY * 0.1, timeSec);
   }
   if (theme.scenery === "desert") {
     drawDesertPlants(ctx, width, height, camX * 0.35, camY * 0.2);
   } else if (theme.scenery === "alpine") {
     drawMountainPeaks(ctx, width, height, camX * 0.3, camY * 0.18);
-  } else {
+  } else if (!fastMobile) {
     drawGiantFlowers(ctx, width, height, camX * 0.35, camY * 0.2, timeSec, theme.flowerHue);
   }
   drawHillSilhouette(ctx, width, height, camX * 0.55, camY * 0.3, theme.farHills);

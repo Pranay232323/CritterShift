@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { CritterShiftGame } from "../game/engine/CritterShiftGame";
 import { getColorScheme } from "../game/colorSchemes";
 import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
-import { useShowTouchControls, useMobilePortrait } from "../utils/useTouchMode";
+import { useIsMobileDevice, useShowTouchControls, useMobilePortrait } from "../utils/useTouchMode";
 import HUD from "./HUD";
 import PauseMenu from "./PauseMenu";
 import LevelCompleteScreen from "./LevelCompleteScreen";
@@ -25,8 +25,17 @@ export default function GameCanvas() {
   const selectedLevelId = useGameStore((s) => s.selectedLevelId);
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const restart = useGameStore((s) => s.restart);
+  const isMobile = useIsMobileDevice();
   const showTouch = useShowTouchControls(save.touchControls);
   const isMobilePortrait = useMobilePortrait();
+
+  const handleControl = useCallback((control: "left" | "right" | "up" | "down" | "jump", active: boolean) => {
+    gameRef.current?.setControl(control, active);
+  }, []);
+
+  const handleAction = useCallback((action: "form" | "flip" | "recover") => {
+    gameRef.current?.triggerAction(action);
+  }, []);
 
   // Mount / unmount the physics + render engine exactly once per run.
   useEffect(() => {
@@ -56,7 +65,8 @@ export default function GameCanvas() {
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
-      game.resize(rect.width, rect.height, Math.min(2, window.devicePixelRatio || 1));
+      const maxDpr = isMobile ? 1.25 : 2;
+      game.resize(rect.width, rect.height, Math.min(maxDpr, window.devicePixelRatio || 1));
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -91,7 +101,8 @@ export default function GameCanvas() {
     const game = gameRef.current;
     if (!game) return;
     game.setTouchHintsEnabled(showTouch);
-  }, [showTouch]);
+    game.setFastMobile(isMobile);
+  }, [showTouch, isMobile]);
 
   // Escape toggles pause.
   useEffect(() => {
@@ -121,8 +132,9 @@ export default function GameCanvas() {
         levelSubtitle={activeLevel.subtitle}
         worldNumber={worldNumber}
         showTouch={showTouch}
-        onControl={(control, active) => gameRef.current?.setControl(control, active)}
-        onAction={(action) => gameRef.current?.triggerAction(action)}
+        isMobile={isMobile}
+        onControl={handleControl}
+        onAction={handleAction}
       />
       {status === "paused" && (
         <PauseMenu
