@@ -1,8 +1,10 @@
 import type { SaveData } from "./types";
 import { FIRST_LEVEL_ID, LEVELS } from "./levelData";
 import { VEHICLES } from "./vehicles";
+import { platformSdk } from "./platformSdk";
 
-const KEY = "crittershift-save-v1";
+export const SAVE_KEY = "crittershift-save-v1";
+const KEY = SAVE_KEY;
 
 const DEFAULT_SAVE: SaveData = {
   bestTimeMs: null,
@@ -27,9 +29,12 @@ const DEFAULT_SAVE: SaveData = {
   touchControls: "auto",
 };
 
-export function loadSave(): SaveData {
+export function loadSave(rawOverride?: string | null): SaveData {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw =
+      rawOverride !== undefined
+        ? rawOverride
+        : platformSdk.readCloudData(KEY) ?? (typeof localStorage !== "undefined" ? localStorage.getItem(KEY) : null);
     if (!raw) return { ...DEFAULT_SAVE };
     const parsed = JSON.parse(raw);
     const unlockedVehicleIds = Array.isArray(parsed.unlockedVehicleIds)
@@ -116,9 +121,13 @@ export function loadSave(): SaveData {
 }
 
 export function writeSave(data: SaveData) {
+  const serialized = JSON.stringify(data);
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(KEY, serialized);
+    }
   } catch (error) {
     console.error("Unable to persist the CritterShift save.", error);
   }
+  platformSdk.writeCloudData(KEY, serialized);
 }

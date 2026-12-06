@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { GameStatus, GhostFrame, HudSnapshot, SaveData, TouchControlsMode } from "./types";
-import { loadSave, writeSave } from "./save";
+import { loadSave, SAVE_KEY, writeSave } from "./save";
 import { getColorScheme } from "./colorSchemes";
 import { FIRST_LEVEL_ID, getLevelById, getNextLevel } from "./levelData";
 import { getVehicle, VEHICLES } from "./vehicles";
@@ -50,6 +50,7 @@ interface StoreState {
   toggleMute: () => void;
   toggleMusicMute: () => void;
   cycleTouchControls: () => void;
+  hydrateFromCloud: () => void;
 }
 
 const initialHud: HudSnapshot = {
@@ -253,5 +254,21 @@ export const useGameStore = create<StoreState>((set, get) => ({
     const save: SaveData = { ...get().save, touchControls: next };
     writeSave(save);
     set({ save });
+  },
+  hydrateFromCloud: () => {
+    const cloudRaw = platformSdk.readCloudData(SAVE_KEY);
+    if (cloudRaw) {
+      const save = loadSave(cloudRaw);
+      set({
+        save,
+        selectedLevelId: save.selectedLevelId || FIRST_LEVEL_ID,
+        selectedVehicleId: save.selectedVehicleId,
+      });
+    } else {
+      const cur = get().save;
+      if (cur.unlockedLevelIds.length > 1 || cur.totalEnergyBanked > 0 || cur.levelCompletedOnce) {
+        platformSdk.writeCloudData(SAVE_KEY, JSON.stringify(cur));
+      }
+    }
   },
 }));

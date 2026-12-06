@@ -60,6 +60,7 @@ export class AudioManager {
   muted = false;
   musicMuted = false;
   private adMuted = false;
+  private portalMuted = false;
 
   private ensure() {
     if (this.ctx) return;
@@ -95,10 +96,14 @@ export class AudioManager {
     this.biome = biome;
   }
 
+  private isSilenced(): boolean {
+    return this.muted || this.adMuted || this.portalMuted;
+  }
+
   setMuted(muted: boolean) {
     this.muted = muted;
-    if (this.master) this.master.gain.value = muted || this.adMuted ? 0 : 0.45;
-    if (!muted && !this.adMuted) {
+    if (this.master) this.master.gain.value = this.isSilenced() ? 0 : 0.45;
+    if (!this.isSilenced()) {
       this.resume();
       this.scheduleMusic();
     }
@@ -106,16 +111,24 @@ export class AudioManager {
 
   setAdMuted(adMuted: boolean) {
     this.adMuted = adMuted;
-    if (adMuted) {
-      if (this.master) this.master.gain.value = 0;
+    if (this.master) this.master.gain.value = this.isSilenced() ? 0 : 0.45;
+    if (this.isSilenced()) {
       this.suspend();
       return;
     }
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.45;
-    if (!this.muted) {
-      this.resume();
-      this.scheduleMusic();
+    this.resume();
+    this.scheduleMusic();
+  }
+
+  setPortalMuted(portalMuted: boolean) {
+    this.portalMuted = portalMuted;
+    if (this.master) this.master.gain.value = this.isSilenced() ? 0 : 0.45;
+    if (this.isSilenced()) {
+      this.suspend();
+      return;
     }
+    this.resume();
+    this.scheduleMusic();
   }
 
   setMusicMuted(musicMuted: boolean) {
@@ -145,7 +158,7 @@ export class AudioManager {
   }
 
   private scheduleMusic() {
-    if (!this.musicPlaying || this.musicTimer !== null || !this.ctx || this.muted || this.musicMuted || this.adMuted) return;
+    if (!this.musicPlaying || this.musicTimer !== null || !this.ctx || this.isSilenced() || this.musicMuted) return;
     const theme = BIOME_ARPEGGIOS[this.biome] ?? BIOME_ARPEGGIOS.garden;
     const note = theme.notes[this.musicStep % theme.notes.length];
     const bassNote = theme.bass[Math.floor(this.musicStep / 4) % theme.bass.length];
@@ -160,7 +173,7 @@ export class AudioManager {
 
   private tone(freq: number, duration: number, type: OscillatorType = "sine", glideTo?: number, vol = 1) {
     this.ensure();
-    if (!this.ctx || !this.master || this.muted || this.adMuted) return;
+    if (!this.ctx || !this.master || this.isSilenced()) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;

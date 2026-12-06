@@ -1,5 +1,9 @@
 type PortalKind = "crazygames" | "poki" | "standalone";
 
+interface CrazyGamesSettings {
+  muteAudio?: boolean;
+}
+
 interface CrazyGamesSDKv3 {
   init: () => Promise<void>;
   game: {
@@ -8,6 +12,12 @@ interface CrazyGamesSDKv3 {
     gameplayStart: () => void;
     gameplayStop: () => void;
     happytime?: () => void;
+    settings?: CrazyGamesSettings;
+    addSettingsChangeListener?: (cb: (settings: CrazyGamesSettings) => void) => void;
+  };
+  data?: {
+    getItem: (key: string) => string | null;
+    setItem: (key: string, value: string) => void;
   };
   ad: {
     requestAd: (
@@ -51,31 +61,39 @@ function resolvePortal(): PortalKind {
 
 class PlatformSdkAdapter {
   readonly portal: PortalKind = resolvePortal();
-  private initialized = false;
+  private sdkReady = false;
   private initPromise: Promise<void> | null = null;
   private gameplayActive = false;
   private adInFlight = false;
+  private muteChangeCb: ((muted: boolean) => void) | null = null;
 
   supportsAds(): boolean {
     return this.portal === "crazygames" || this.portal === "poki";
   }
 
-  init(): Promise<void> {
+  init(onPortalMuteChange?: (muted: boolean) => void): Promise<void> {
+    if (onPortalMuteChange) this.muteChangeCb = onPortalMuteChange;
     if (this.initPromise) return this.initPromise;
     this.initPromise = this.runInit();
     return this.initPromise;
   }
 
   private async runInit(): Promise<void> {
-    if (this.initialized) return;
-    this.initialized = true;
-
     if (this.portal === "crazygames") {
       const sdk = window.CrazyGames?.SDK;
       if (!sdk) return;
       try {
         await sdk.init();
+        this.sdkReady = true;
         sdk.game?.loadingStart?.();
+        if (sdk.game?.settings?.muteAudio !== undefined) {
+          this.muteChangeCb?.(Boolean(sdk.game.settings.muteAudio));
+        }
+        sdk.game?.addSettingsChangeListener?.((newSettings) => {
+          if (newSettings.muteAudio !== undefined) {
+            this.muteChangeCb?.(Boolean(newSettings.muteAudio));
+          }
+        });
         sdk.game?.loadingStop?.();
       } catch {
         // Ad-blocker or standalone preview; never block gameplay
@@ -88,6 +106,7 @@ class PlatformSdkAdapter {
       if (!sdk) return;
       try {
         await sdk.init();
+        this.sdkReady = true;
       } catch {
         // Ad-blocker fallback: proceed gracefully
       }
@@ -96,6 +115,24 @@ class PlatformSdkAdapter {
       } catch {
         // Ignore if unavailable
       }
+    }
+  }
+
+  readCloudData(key: string): string | null {
+    if (this.portal !== "crazygames" || !this.sdkReady) return null;
+    try {
+      return window.CrazyGames?.SDK?.data?.getItem(key) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  writeCloudData(key: string, value: string): void {
+    if (this.portal !== "crazygames" || !this.sdkReady) return;
+    try {
+      window.CrazyGames?.SDK?.data?.setItem(key, value);
+    } catch {
+      // Ignore if data module is disabled or unavailable
     }
   }
 
