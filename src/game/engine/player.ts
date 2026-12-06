@@ -18,6 +18,7 @@ export interface InputState {
   jumpHeld: boolean;
   jumpPressed: boolean;
   formPressed: boolean;
+  flipPressed?: boolean;
   recoverPressed: boolean;
 }
 
@@ -560,25 +561,30 @@ export class ShiftlingPlayer {
     };
     const speedPerStep = 3.6 + (this.vehicle.maxSpeed - 12) * 0.22 + this.upgrades.engine * 0.32;
     const isVerticalRail = Math.abs(surf.tx) < 0.35;
-    const effectiveDirY = direction.y === 0 && isVerticalRail && direction.x !== 0
-      ? direction.x * Math.sign(surf.ty || 1)
-      : direction.y;
-    const amount = (direction.x * surf.tx + effectiveDirY * surf.ty) * speedPerStep;
+
+    // Explicit side flip with E / Shift
+    if (input.flipPressed) {
+      this.magnetSide = this.magnetSide === 1 ? -1 : 1;
+      this.transformFlash = 0.55;
+      this.events.onMagnetAttach?.();
+    }
+
+    // Move strictly along the rail's axis (↑/↓ on vertical rods, ←/→ on horizontal rods)
+    const rawTangentSpeed = direction.x * surf.tx + direction.y * surf.ty;
+    const amount = rawTangentSpeed * speedPerStep;
     let nextT = Matter.Common.clamp(this.magnetT + amount, 0, surf.length);
 
     // Trigger endpoint routing when reaching/overshooting an endpoint OR when pressing a branch key near an endpoint.
-    const rawTangentSpeed = direction.x * surf.tx + direction.y * surf.ty;
     const wantsBranchKey = Math.abs(rawTangentSpeed) < 0.5 || (direction.x !== 0 && direction.y !== 0);
     const perpTolerance = Math.abs(rawTangentSpeed) < 0.5 ? 28 : wantsBranchKey ? 16 : 4;
     const hitStart = this.magnetT + amount < 0 || (this.magnetT <= perpTolerance && (amount <= 0 || wantsBranchKey));
     const hitEnd = this.magnetT + amount > surf.length || (this.magnetT >= surf.length - perpTolerance && (amount >= 0 || wantsBranchKey));
     const endpoint = hitStart && this.magnetT <= perpTolerance ? "start" : hitEnd && this.magnetT >= surf.length - perpTolerance ? "end" : null;
 
+    let switchedSurface = false;
     if (endpoint && (direction.x !== 0 || direction.y !== 0)) {
       const atStart = endpoint === "start";
       const joint = atStart ? { x: surf.x1, y: surf.y1 } : { x: surf.x2, y: surf.y2 };
-      // Use explicit 2D input first so pressing ←/→ on a vertical rail turns onto horizontal branches,
-      // and pressing ↑/↓ on a horizontal rail turns onto vertical branches!
       const rawLen = Math.hypot(direction.x, direction.y) || 1;
       const request = { x: direction.x / rawLen, y: direction.y / rawLen };
       const continueAlignment = this.magnetT + amount >= 0 && this.magnetT + amount <= surf.length
@@ -600,7 +606,6 @@ export class ShiftlingPlayer {
         .filter((candidate) => candidate.outgoing !== null)
         .map((candidate) => {
           const baseAlign = candidate.outgoing!.x * request.x + candidate.outgoing!.y * request.y;
-          // If the player explicitly holds ↑/↓ while on a horizontal rail, prefer vertical branches on ties
           const verticalPreference = !isVerticalRail && direction.y !== 0 && Math.abs(candidate.outgoing!.y) > 0.7 ? 0.15 : 0;
           return {
             ...candidate,
@@ -646,6 +651,28 @@ export class ShiftlingPlayer {
         this.attachedSurface = chosen.candidate;
         this.magnetSide = nextSide;
         nextT = chosen.startsAtJoint ? Math.min(4, chosen.candidate.length) : Math.max(0, chosen.candidate.length - 4);
+        switchedSurface = true;
+      }
+    }
+
+    // Directional side switching when NOT transitioning at a junction:
+    // - Horizontal rail: W/↑ switches to TOP, S/↓ switches to BOTTOM
+    // - Vertical rail: A/← switches to LEFT, D/→ switches to RIGHT
+    if (!switchedSurface) {
+      if (!isVerticalRail && direction.y !== 0) {
+        const desiredSide: 1 | -1 = surf.ny * direction.y >= 0 ? 1 : -1;
+        if (this.magnetSide !== desiredSide) {
+          this.magnetSide = desiredSide;
+          this.transformFlash = 0.45;
+          this.events.onMagnetAttach?.();
+        }
+      } else if (isVerticalRail && direction.x !== 0) {
+        const desiredSide: 1 | -1 = surf.nx * direction.x >= 0 ? 1 : -1;
+        if (this.magnetSide !== desiredSide) {
+          this.magnetSide = desiredSide;
+          this.transformFlash = 0.45;
+          this.events.onMagnetAttach?.();
+        }
       }
     }
 
@@ -660,11 +687,7 @@ export class ShiftlingPlayer {
     const angleDelta = normalizeAngle(targetAngle - this.chassis.angle);
     this.moveVehicle(delta, angleDelta);
 
-    const activeVertical = Math.abs(activeSurface.tx) < 0.35;
-    const routeDirY = direction.y === 0 && activeVertical && direction.x !== 0
-      ? direction.x * Math.sign(activeSurface.ty || 1)
-      : direction.y;
-    const routeSpeed = (direction.x * activeSurface.tx + routeDirY * activeSurface.ty) * speedPerStep;
+    const routeSpeed = (direction.x * activeSurface.tx + direction.y * activeSurface.ty) * speedPerStep;
     const gravityCancel = this.engine.gravity.y * this.engine.gravity.scale * (1000 / 60) * (1000 / 60);
     const velocity = { x: activeSurface.tx * routeSpeed, y: activeSurface.ty * routeSpeed - gravityCancel };
     for (const body of [this.chassis, this.wheelBack, this.wheelFront]) {

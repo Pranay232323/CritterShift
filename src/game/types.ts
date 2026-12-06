@@ -26,6 +26,8 @@ export interface GhostFrame {
   m: 0 | 1 | 2;
 }
 
+export type TouchControlsMode = "auto" | "on" | "off";
+
 export interface SaveData {
   bestTimeMs: number | null;
   bestEnergy: number;
@@ -50,6 +52,7 @@ export interface SaveData {
   };
   muted: boolean;
   musicMuted: boolean;
+  touchControls: TouchControlsMode;
 }
 
 export interface HudSnapshot {

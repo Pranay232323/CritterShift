@@ -97,9 +97,11 @@ export class CritterShiftGame {
   };
   private pendingJump = false;
   private pendingForm = false;
+  private pendingFlip = false;
   private pendingRecover = false;
 
   private timeSec = 0;
+  private touchHintsEnabled = false;
 
   private keydownHandler = (e: KeyboardEvent) => this.onKeyDown(e);
   private keyupHandler = (e: KeyboardEvent) => this.onKeyUp(e);
@@ -213,13 +215,20 @@ export class CritterShiftGame {
     this.lastTime = performance.now();
   }
 
+  setTouchHintsEnabled(enabled: boolean) {
+    this.touchHintsEnabled = enabled;
+  }
+
   setControl(control: "left" | "right" | "up" | "down" | "jump", active: boolean) {
+    if (active) audio.resume();
     if (control === "jump" && active && !this.keys.jump) this.pendingJump = true;
     this.keys[control] = active;
   }
 
-  triggerAction(action: "form" | "recover") {
+  triggerAction(action: "form" | "flip" | "recover") {
+    audio.resume();
     if (action === "form") this.pendingForm = true;
+    else if (action === "flip") this.pendingFlip = true;
     else this.pendingRecover = true;
   }
 
@@ -261,6 +270,11 @@ export class CritterShiftGame {
         break;
       case "KeyQ":
         this.pendingForm = true;
+        break;
+      case "KeyE":
+      case "ShiftLeft":
+      case "ShiftRight":
+        this.pendingFlip = true;
         break;
       case "KeyR":
         this.pendingRecover = true;
@@ -509,9 +523,11 @@ export class CritterShiftGame {
       jumpHeld: this.keys.jump,
       jumpPressed: this.pendingJump,
       formPressed: this.pendingForm,
+      flipPressed: this.pendingFlip,
       recoverPressed: this.pendingRecover,
     };
     this.pendingJump = false;
+    this.pendingFlip = false;
 
     if (this.pendingForm) {
       const nearMagnet = this.player.nearMagnetZones.size > 0;
@@ -601,14 +617,22 @@ export class CritterShiftGame {
   private emitHud() {
     const nearMagnet = this.player.nearMagnetZones.size > 0;
     const inUpdraft = this.player.inUpdraft;
+    const isTouch = this.touchHintsEnabled;
     let message: string | null = null;
-    if (nearMagnet && this.player.form !== "magnet") message = "Press Q to snap onto MAGNET rails!";
-    else if (this.player.form === "glide") {
-      message = inUpdraft ? "Updraft thermal! Hold Space to soar" : "Hold Space to flap · press Q to roll";
+    if (nearMagnet && this.player.form !== "magnet") {
+      message = isTouch ? "Tap MAGNET to snap onto rails!" : "Press Q to snap onto MAGNET rails!";
+    } else if (this.player.form === "glide") {
+      if (isTouch) {
+        message = inUpdraft ? "Updraft! Hold FLAP to soar" : "Hold FLAP to glide · tap ROLL to drop";
+      } else {
+        message = inUpdraft ? "Updraft thermal! Hold Space to soar" : "Hold Space to flap · press Q to roll";
+      }
     } else if (this.player.form === "magnet" && this.player.attachedSurface) {
-      message = "Use ↑ ↓ ← → to ride rails · Space to launch";
+      message = isTouch
+        ? "D-Pad ride & switch side · FLIP to invert · LAUNCH to jump"
+        : "↑↓←→ ride & switch side · E flip rod side · Space launch";
     } else if (inUpdraft && this.player.form === "roll") {
-      message = "Updraft zone! Press Q to deploy wings with unlimited lift";
+      message = isTouch ? "Updraft zone! Tap WINGS for unlimited lift" : "Updraft zone! Press Q to deploy wings with unlimited lift";
     }
 
     this.callbacks.onHud({
@@ -636,18 +660,29 @@ export class CritterShiftGame {
     });
   }
 
+  private getCameraZoom(): number {
+    // Keep at least ~860x490 virtual world units visible on narrow/short mobile screens
+    return Math.min(1, Math.max(0.45, Math.min(this.width / 860, this.height / 490)));
+  }
+
   private render() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
-    drawBackground(ctx, this.width, this.height, this.camX, this.camY, this.timeSec, this.level.background);
+    const zoom = this.getCameraZoom();
+    const viewW = this.width / zoom;
+    const viewH = this.height / zoom;
+
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    drawBackground(ctx, viewW, viewH, this.camX, this.camY, this.timeSec, this.level.background);
 
     const shakeX = this.shakeIntensity > 0.1 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
     const shakeY = this.shakeIntensity > 0.1 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
 
-    const toX = (x: number) => x - this.camX + this.width / 2 + shakeX;
-    const toY = (y: number) => y - this.camY + this.height / 2 + shakeY;
+    const toX = (x: number) => x - this.camX + viewW / 2 + shakeX;
+    const toY = (y: number) => y - this.camY + viewH / 2 + shakeY;
 
-    renderLevel(ctx, toX, toY, this.width, this.height, this.level, {
+    renderLevel(ctx, toX, toY, viewW, viewH, this.level, {
       collected: this.collected,
       hiddenFound: this.hiddenFound,
       brokenObstacles: this.brokenObstacles,
@@ -673,8 +708,8 @@ export class CritterShiftGame {
       ctx.lineWidth = 2;
       ctx.lineCap = "round";
       for (let i = 0; i < 6; i++) {
-        const sy = ((i * 89 + Math.floor(this.timeSec * 30)) % (this.height * 0.75)) + 60;
-        const sx = ((i * 211 - this.timeSec * 900) % this.width + this.width) % this.width;
+        const sy = ((i * 89 + Math.floor(this.timeSec * 30)) % (viewH * 0.75)) + 60;
+        const sx = ((i * 211 - this.timeSec * 900) % viewW + viewW) % viewW;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(sx + 55 + i * 8, sy);
@@ -716,6 +751,7 @@ export class CritterShiftGame {
       wb,
       wf
     );
+    ctx.restore();
   }
 
   private drawGhost(ctx: CanvasRenderingContext2D, toX: (x: number) => number, toY: (y: number) => number) {

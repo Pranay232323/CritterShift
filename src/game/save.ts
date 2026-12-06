@@ -24,6 +24,7 @@ const DEFAULT_SAVE: SaveData = {
   vehicleUpgrades: { engine: 0, suspension: 0, jump: 0 },
   muted: false,
   musicMuted: false,
+  touchControls: "auto",
 };
 
 export function loadSave(): SaveData {
@@ -94,6 +95,10 @@ export function loadSave(): SaveData {
       unlockedVehicleIds,
       selectedVehicleId,
       musicMuted: Boolean(parsed.musicMuted),
+      touchControls:
+        parsed.touchControls === "on" || parsed.touchControls === "off"
+          ? parsed.touchControls
+          : "auto",
       vehicleUpgrades: {
         engine: boundedUpgrade(parsed.vehicleUpgrades?.engine),
         suspension: boundedUpgrade(parsed.vehicleUpgrades?.suspension),

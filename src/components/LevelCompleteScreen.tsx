@@ -57,8 +57,8 @@ export default function LevelCompleteScreen() {
   };
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md">
-      <div className="w-full max-w-sm rounded-3xl bg-slate-900 p-6 text-center text-white shadow-2xl ring-2 ring-amber-300/60">
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-md sm:p-4">
+      <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-slate-900 p-5 text-center text-white shadow-2xl ring-2 ring-amber-300/60 sm:p-6">
         {isFinalStage && (
           <div className="mb-2 rounded-full bg-gradient-to-r from-amber-300 to-orange-400 px-3 py-1 text-[11px] font-black uppercase tracking-widest text-amber-950">
             🏆 All {LEVELS.length} Stages Conquered! · ★ {totalStars}/{LEVELS.length * 3}

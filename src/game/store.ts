@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { GameStatus, GhostFrame, HudSnapshot, SaveData } from "./types";
+import type { GameStatus, GhostFrame, HudSnapshot, SaveData, TouchControlsMode } from "./types";
 import { loadSave, writeSave } from "./save";
 import { getColorScheme } from "./colorSchemes";
 import { FIRST_LEVEL_ID, getLevelById, getNextLevel } from "./levelData";
@@ -46,6 +46,7 @@ interface StoreState {
   selectColor: (id: string) => void;
   toggleMute: () => void;
   toggleMusicMute: () => void;
+  cycleTouchControls: () => void;
 }
 
 const initialHud: HudSnapshot = {
@@ -235,6 +236,13 @@ export const useGameStore = create<StoreState>((set, get) => ({
   toggleMusicMute: () => {
     const save = { ...get().save };
     save.musicMuted = !save.musicMuted;
+    writeSave(save);
+    set({ save });
+  },
+  cycleTouchControls: () => {
+    const cur = get().save.touchControls;
+    const next: TouchControlsMode = cur === "auto" ? "on" : cur === "on" ? "off" : "auto";
+    const save: SaveData = { ...get().save, touchControls: next };
     writeSave(save);
     set({ save });
   },

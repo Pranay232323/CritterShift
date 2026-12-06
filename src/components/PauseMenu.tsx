@@ -6,13 +6,14 @@ export default function PauseMenu({ onResume, onRestart }: { onResume: () => voi
   const save = useGameStore((s) => s.save);
   const toggleMute = useGameStore((s) => s.toggleMute);
   const toggleMusicMute = useGameStore((s) => s.toggleMusicMute);
+  const cycleTouchControls = useGameStore((s) => s.cycleTouchControls);
 
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md">
-      <div className="w-80 rounded-3xl bg-slate-900 p-6 text-center text-white shadow-2xl ring-2 ring-white/20">
+      <div className="max-h-[92dvh] w-full max-w-xs overflow-y-auto rounded-3xl bg-slate-900 p-5 text-center text-white shadow-2xl ring-2 ring-white/20 sm:p-6">
         <div className="text-[10px] font-black uppercase tracking-[0.3em] text-amber-300">Race Paused</div>
-        <h2 className="mb-5 mt-1 text-2xl font-black tracking-wide">PAUSED</h2>
-        <div className="flex flex-col gap-3">
+        <h2 className="mb-4 mt-1 text-2xl font-black tracking-wide sm:mb-5">PAUSED</h2>
+        <div className="flex flex-col gap-2.5 sm:gap-3">
           <MenuButton
             label="▶ Resume Race"
             onClick={() => {
@@ -44,6 +45,13 @@ export default function PauseMenu({ onResume, onRestart }: { onResume: () => voi
               }}
             />
           </div>
+          <MenuButton
+            label={`🎮 Touch HUD: ${save.touchControls.toUpperCase()}`}
+            onClick={() => {
+              audio.play("click");
+              cycleTouchControls();
+            }}
+          />
           <MenuButton
             label="🏠 Home Lobby"
             onClick={() => {

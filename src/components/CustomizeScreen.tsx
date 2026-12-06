@@ -92,7 +92,13 @@ export default function CustomizeScreen() {
   const activeVehicle = getVehicle(selectedVehicleId);
 
   return (
-    <div className="flex min-h-screen w-full flex-col items-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 px-4 py-6 text-white sm:py-8">
+    <div
+      className="flex min-h-[100dvh] w-full flex-col items-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 px-4 py-5 text-white sm:py-8"
+      style={{
+        paddingTop: "max(1.25rem, env(safe-area-inset-top))",
+        paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))",
+      }}
+    >
       <div className="mb-5 flex w-full max-w-4xl items-center justify-between gap-3">
         <div>
           <span className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">Wildwheel Workshop</span>
@@ -116,10 +122,10 @@ export default function CustomizeScreen() {
 
       {/* Live Preview Stage */}
       <div className="mb-7 flex w-full max-w-4xl flex-col items-center gap-4 rounded-3xl bg-white/5 p-4 shadow-2xl ring-1 ring-white/15 backdrop-blur-md sm:flex-row sm:items-stretch">
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex w-full flex-col items-center gap-2 sm:w-auto">
           <canvas
             ref={canvasRef}
-            className="h-[150px] w-[320px] rounded-2xl ring-2 ring-sky-400/35 sm:w-[360px]"
+            className="h-[150px] w-full max-w-[360px] rounded-2xl ring-2 ring-sky-400/35 [@media(max-height:480px)]:h-[120px] sm:w-[360px]"
           />
           <div className="flex gap-1.5">
             {(["roll", "glide", "magnet"] as MovementForm[]).map((f) => (

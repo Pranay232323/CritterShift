@@ -5,6 +5,8 @@ import { FIRST_LEVEL_ID, LEVELS } from "../game/levelData";
 import { getVehicle, VEHICLES } from "../game/vehicles";
 import { COLOR_SCHEMES, getColorScheme } from "../game/colorSchemes";
 import { drawShiftling } from "../game/engine/drawShiftling";
+import { tryLockLandscape } from "../utils/orientation";
+import { useShowTouchControls } from "../utils/useTouchMode";
 import type { MovementForm } from "../game/types";
 
 const CHAPTERS = [
@@ -42,11 +44,14 @@ export default function TitleScreen() {
   const toggleUnlockAllWorlds = useGameStore((s) => s.toggleUnlockAllWorlds);
   const toggleMute = useGameStore((s) => s.toggleMute);
   const toggleMusicMute = useGameStore((s) => s.toggleMusicMute);
+  const cycleTouchControls = useGameStore((s) => s.cycleTouchControls);
+  const showTouch = useShowTouchControls(save.touchControls);
 
   const [showWorldMap, setShowWorldMap] = useState(false);
   const [chapterTab, setChapterTab] = useState<(typeof CHAPTERS)[number]["id"]>("all");
   const [previewForm, setPreviewForm] = useState<MovementForm>("roll");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const swipeStartX = useRef<number | null>(null);
 
   const selectedIndex = Math.max(0, LEVELS.findIndex((level) => level.id === selectedLevelId));
   const selectedLevel = LEVELS[selectedIndex] ?? LEVELS[0];
@@ -196,24 +201,28 @@ export default function TitleScreen() {
 
   return (
     <div
-      className="relative flex min-h-screen w-full flex-col justify-between overflow-x-hidden bg-cover bg-center px-4 py-4 sm:px-6 sm:py-5"
-      style={{ backgroundImage: "url(/images/title-hero.jpg)" }}
+      className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-x-hidden bg-cover bg-center px-3 py-3 sm:px-6 sm:py-5"
+      style={{
+        backgroundImage: "url(/images/title-hero.jpg)",
+        paddingTop: "max(0.75rem, env(safe-area-inset-top))",
+        paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))",
+      }}
     >
       {/* Atmospheric racing vignette */}
       <div className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/40 to-slate-950/85" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_center,rgba(251,191,36,0.14),transparent_55%)]" />
 
       {/* TOP HUD BAR */}
-      <header className="relative z-10 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3">
+      <header className="relative z-10 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-3">
           <div className="flex flex-col">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 [@media(max-height:480px)]:hidden">
               <span className="rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-950">
                 50 WORLDS
               </span>
               <span className="text-[11px] font-bold tracking-[0.25em] text-white/75">WILDWHEEL CHAMPIONSHIP</span>
             </div>
-            <h1 className="text-3xl font-black italic tracking-tight text-white drop-shadow-[0_3px_0_rgba(0,0,0,0.45)] sm:text-4xl">
+            <h1 className="text-2xl font-black italic tracking-tight text-white drop-shadow-[0_3px_0_rgba(0,0,0,0.45)] sm:text-3xl lg:text-4xl">
               CRITTER<span className="text-amber-300">SHIFT</span>
             </h1>
           </div>
@@ -249,19 +258,30 @@ export default function TitleScreen() {
           >
             {save.musicMuted ? "🎵 Off" : "🎵 On"}
           </button>
+          <button
+            onClick={() => {
+              audio.resume();
+              audio.play("click");
+              cycleTouchControls();
+            }}
+            className="rounded-2xl bg-slate-950/70 px-3 py-2 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-md transition hover:bg-slate-900"
+            title="Touch On-Screen Controls"
+          >
+            🎮 {save.touchControls.toUpperCase()}
+          </button>
         </div>
       </header>
 
       {/* CENTER RACING LOBBY */}
-      <main className="relative z-10 mx-auto my-4 grid w-full max-w-5xl grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+      <main className="relative z-10 mx-auto my-2 grid w-full max-w-5xl grid-cols-1 items-stretch gap-3 sm:my-4 sm:gap-4 md:grid-cols-12 [@media(orientation:landscape)]:grid-cols-12">
         {/* LEFT: Live Vehicle Turntable & Garage Card */}
-        <section className="flex flex-col justify-between rounded-3xl bg-slate-950/75 p-4 text-white shadow-2xl ring-1 ring-white/20 backdrop-blur-md lg:col-span-6">
-          <div className="mb-3 flex items-center justify-between">
+        <section className="flex flex-col justify-between rounded-3xl bg-slate-950/75 p-3.5 text-white shadow-2xl ring-1 ring-white/20 backdrop-blur-md md:col-span-6 [@media(orientation:landscape)]:col-span-6 sm:p-4">
+          <div className="mb-2 flex items-center justify-between sm:mb-3">
             <div>
               <span className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-sky-300">
                 Active Machine
               </span>
-              <h2 className="text-xl font-black leading-tight">{activeVehicle.name}</h2>
+              <h2 className="text-lg font-black leading-tight sm:text-xl">{activeVehicle.name}</h2>
             </div>
             <div className="flex gap-1">
               {(["roll", "glide", "magnet"] as MovementForm[]).map((f) => (
@@ -286,12 +306,12 @@ export default function TitleScreen() {
           <div className="flex justify-center">
             <canvas
               ref={canvasRef}
-              className="h-[148px] w-full max-w-[340px] rounded-2xl ring-2 ring-white/20"
+              className="h-[148px] w-full max-w-[340px] rounded-2xl ring-2 ring-white/20 [@media(max-height:480px)]:h-[104px]"
             />
           </div>
 
           {/* Mini Upgrade Telemetry */}
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div className="mt-2.5 grid grid-cols-3 gap-2 text-center sm:mt-3">
             <UpgradePip label="Engine" level={save.vehicleUpgrades.engine} />
             <UpgradePip label="Susp." level={save.vehicleUpgrades.suspension} />
             <UpgradePip label="Springs" level={save.vehicleUpgrades.jump} />
@@ -302,7 +322,7 @@ export default function TitleScreen() {
               audio.play("click");
               openCustomize();
             }}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-white/15 px-5 py-3 text-sm font-extrabold uppercase tracking-wider text-white ring-1 ring-white/30 transition hover:bg-white/25 active:scale-[0.98]"
+            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-white/15 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wider text-white ring-1 ring-white/30 transition hover:bg-white/25 active:scale-[0.98] sm:mt-3 sm:px-5 sm:py-3 sm:text-sm"
           >
             <span>🎨 Garage & Upgrades</span>
             {canAffordNew && (
@@ -314,11 +334,23 @@ export default function TitleScreen() {
         </section>
 
         {/* RIGHT: Track Event Card & Race CTA */}
-        <section className="flex flex-col justify-between rounded-3xl bg-slate-950/80 p-4 text-white shadow-2xl ring-1 ring-white/20 backdrop-blur-md lg:col-span-6">
+        <section
+          onTouchStart={(e) => {
+            swipeStartX.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (swipeStartX.current === null) return;
+            const endX = e.changedTouches[0]?.clientX ?? swipeStartX.current;
+            const dx = endX - swipeStartX.current;
+            swipeStartX.current = null;
+            if (Math.abs(dx) > 48) stepWorld(dx < 0 ? 1 : -1);
+          }}
+          className="flex flex-col justify-between rounded-3xl bg-slate-950/80 p-3.5 text-white shadow-2xl ring-1 ring-white/20 backdrop-blur-md md:col-span-6 [@media(orientation:landscape)]:col-span-6 sm:p-4"
+        >
           <div>
             {/* Biome Gradient Track Header */}
             <div
-              className="relative overflow-hidden rounded-2xl p-4 ring-1 ring-white/20"
+              className="relative overflow-hidden rounded-2xl p-3 ring-1 ring-white/20 sm:p-4"
               style={{
                 background: `linear-gradient(135deg, ${selectedLevel.background.skyTop}, ${selectedLevel.background.nearHills} 65%, ${selectedLevel.groundBottom})`,
               }}
@@ -334,7 +366,7 @@ export default function TitleScreen() {
                       {biomeBadge.label}
                     </span>
                   </div>
-                  <h2 className="mt-1.5 text-2xl font-black tracking-tight text-white drop-shadow">
+                  <h2 className="mt-1 text-xl font-black tracking-tight text-white drop-shadow sm:mt-1.5 sm:text-2xl">
                     {selectedLevel.name}
                   </h2>
                   <p className="text-[11px] font-bold text-white/85">
@@ -360,7 +392,7 @@ export default function TitleScreen() {
               </div>
             </div>
 
-            <p className="mt-3 min-h-8 text-xs font-medium text-white/80">{selectedLevel.subtitle}</p>
+            <p className="mt-2 min-h-6 text-xs font-medium text-white/80 sm:mt-3 sm:min-h-8 [@media(max-height:460px)]:hidden">{selectedLevel.subtitle}</p>
 
             {/* Telemetry Row */}
             <div className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -412,9 +444,10 @@ export default function TitleScreen() {
             onClick={() => {
               audio.resume();
               audio.play("click");
+              if (showTouch) void tryLockLandscape();
               startGame();
             }}
-            className="mt-4 w-full rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400 px-6 py-4 text-xl font-black italic tracking-wide text-amber-950 shadow-[0_6px_0_rgba(146,88,0,0.85)] ring-2 ring-amber-200 transition hover:brightness-105 active:translate-y-1 active:shadow-[0_2px_0_rgba(146,88,0,0.85)] sm:text-2xl"
+            className="mt-3 w-full rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400 px-6 py-3 text-lg font-black italic tracking-wide text-amber-950 shadow-[0_5px_0_rgba(146,88,0,0.85)] ring-2 ring-amber-200 transition hover:brightness-105 active:translate-y-1 active:shadow-[0_2px_0_rgba(146,88,0,0.85)] sm:mt-4 sm:py-4 sm:text-xl lg:text-2xl"
           >
             ▶ RACE STAGE {selectedIndex + 1}
           </button>
@@ -422,14 +455,25 @@ export default function TitleScreen() {
       </main>
 
       {/* BOTTOM CONTROLS BAR */}
-      <footer className="relative z-10 mx-auto w-full max-w-5xl rounded-2xl bg-slate-950/65 px-4 py-2.5 text-white ring-1 ring-white/15 backdrop-blur-md">
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs">
-          <Control keys="A / D" desc="Drive & Air Flip" />
-          <Control keys="Space" desc="Jump / Wing Flap" />
-          <Control keys="Q" desc="Wings / Magnet" />
-          <Control keys="W / S" desc="Rail Up / Down" />
-          <Control keys="R" desc="Recover" />
-        </div>
+      <footer className="relative z-10 mx-auto w-full max-w-5xl rounded-2xl bg-slate-950/65 px-4 py-2 text-white ring-1 ring-white/15 backdrop-blur-md [@media(max-height:450px)]:hidden sm:py-2.5">
+        {showTouch ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs">
+            <Control keys="◀ ▶ Slide" desc="Drive & Air Flip" />
+            <Control keys="JUMP / FLAP" desc="Jump & Glide Lift" />
+            <Control keys="WINGS / MAGNET" desc="Transform" />
+            <Control keys="D-Pad + FLIP" desc="Rail Route & Rod Side" />
+            <Control keys="Swipe Track" desc="Change Stage" />
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs">
+            <Control keys="A / D" desc="Drive & Air Flip" />
+            <Control keys="Space" desc="Jump / Wing Flap" />
+            <Control keys="Q" desc="Wings / Magnet" />
+            <Control keys="W / S" desc="Rail Up/Down & Top/Bottom" />
+            <Control keys="E / Shift" desc="Flip Magnet Rod Side" />
+            <Control keys="R" desc="Recover" />
+          </div>
+        )}
       </footer>
 
       {/* ALL 50 STAGES MODAL */}
@@ -470,7 +514,7 @@ export default function TitleScreen() {
             </div>
 
             {/* Chapter Tabs */}
-            <div className="mb-3 flex flex-wrap gap-1.5">
+            <div className="mb-3 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
               {CHAPTERS.map((ch) => (
                 <button
                   key={ch.id}
@@ -478,7 +522,7 @@ export default function TitleScreen() {
                     audio.play("click");
                     setChapterTab(ch.id);
                   }}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
                     chapterTab === ch.id
                       ? "bg-amber-400 text-amber-950"
                       : "bg-slate-800 text-slate-300 ring-1 ring-white/10 hover:bg-slate-700"

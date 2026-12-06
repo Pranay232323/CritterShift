@@ -3,6 +3,7 @@ import { CritterShiftGame } from "../game/engine/CritterShiftGame";
 import { getColorScheme } from "../game/colorSchemes";
 import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
+import { useShowTouchControls, useMobilePortrait } from "../utils/useTouchMode";
 import HUD from "./HUD";
 import PauseMenu from "./PauseMenu";
 import LevelCompleteScreen from "./LevelCompleteScreen";
@@ -24,6 +25,8 @@ export default function GameCanvas() {
   const selectedLevelId = useGameStore((s) => s.selectedLevelId);
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const restart = useGameStore((s) => s.restart);
+  const showTouch = useShowTouchControls(save.touchControls);
+  const isMobilePortrait = useMobilePortrait();
 
   // Mount / unmount the physics + render engine exactly once per run.
   useEffect(() => {
@@ -69,13 +72,13 @@ export default function GameCanvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep the engine's pause state in sync with UI status.
+  // Keep the engine's pause state in sync with UI status & mobile portrait orientation.
   useEffect(() => {
     const game = gameRef.current;
     if (!game) return;
-    if (status === "paused") game.pause();
+    if (status === "paused" || isMobilePortrait) game.pause();
     else if (status === "playing") game.resume();
-  }, [status]);
+  }, [status, isMobilePortrait]);
 
   useEffect(() => {
     audio.setMuted(save.muted);
@@ -83,6 +86,12 @@ export default function GameCanvas() {
     if (status === "playing") audio.setMusicPlaying(true);
     else audio.setMusicPlaying(false);
   }, [status, save.muted, save.musicMuted]);
+
+  useEffect(() => {
+    const game = gameRef.current;
+    if (!game) return;
+    game.setTouchHintsEnabled(showTouch);
+  }, [showTouch]);
 
   // Escape toggles pause.
   useEffect(() => {
@@ -100,13 +109,18 @@ export default function GameCanvas() {
   const worldNumber = Math.max(1, LEVELS.findIndex((l) => l.id === activeLevel.id) + 1);
 
   return (
-    <div ref={containerRef} className="relative h-screen w-full overflow-hidden bg-sky-200">
-      <canvas ref={canvasRef} className="block h-full w-full" />
+    <div
+      ref={containerRef}
+      onPointerDown={() => audio.resume()}
+      className="touch-game-surface relative h-[100dvh] w-full overflow-hidden bg-sky-200"
+    >
+      <canvas ref={canvasRef} className="block h-full w-full touch-none" />
       <HUD
         onPause={() => setStatus("paused")}
         levelName={activeLevel.name}
         levelSubtitle={activeLevel.subtitle}
         worldNumber={worldNumber}
+        showTouch={showTouch}
         onControl={(control, active) => gameRef.current?.setControl(control, active)}
         onAction={(action) => gameRef.current?.triggerAction(action)}
       />
