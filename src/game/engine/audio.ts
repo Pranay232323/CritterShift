@@ -80,6 +80,16 @@ export class AudioManager {
     }
   }
 
+  suspend() {
+    if (this.musicTimer !== null) {
+      window.clearTimeout(this.musicTimer);
+      this.musicTimer = null;
+    }
+    if (this.ctx?.state === "running") {
+      void this.ctx.suspend().catch(() => {});
+    }
+  }
+
   setBiome(biome: BiomeScenery) {
     this.biome = biome;
   }

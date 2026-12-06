@@ -114,6 +114,7 @@ export class CritterShiftGame {
 
   private keydownHandler = (e: KeyboardEvent) => this.onKeyDown(e);
   private keyupHandler = (e: KeyboardEvent) => this.onKeyUp(e);
+  private blurHandler = () => this.clearInputs();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -197,6 +198,7 @@ export class CritterShiftGame {
     this.setupCollisions();
     window.addEventListener("keydown", this.keydownHandler);
     window.addEventListener("keyup", this.keyupHandler);
+    window.addEventListener("blur", this.blurHandler);
   }
 
   setColors(colors: ColorScheme) {
@@ -221,6 +223,19 @@ export class CritterShiftGame {
 
   pause() {
     this.paused = true;
+    this.clearInputs();
+  }
+
+  clearInputs() {
+    this.keys.left = false;
+    this.keys.right = false;
+    this.keys.up = false;
+    this.keys.down = false;
+    this.keys.jump = false;
+    this.pendingJump = false;
+    this.pendingForm = false;
+    this.pendingFlip = false;
+    this.pendingRecover = false;
   }
 
   resume() {
@@ -254,6 +269,7 @@ export class CritterShiftGame {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener("keydown", this.keydownHandler);
     window.removeEventListener("keyup", this.keyupHandler);
+    window.removeEventListener("blur", this.blurHandler);
     World.clear(this.engine.world, false);
     Engine.clear(this.engine);
   }

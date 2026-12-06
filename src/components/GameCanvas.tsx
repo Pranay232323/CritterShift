@@ -104,16 +104,32 @@ export default function GameCanvas() {
     game.setFastMobile(isMobile);
   }, [showTouch, isMobile]);
 
-  // Escape toggles pause.
+  // Escape toggles pause; tab hide / iframe blur auto-pauses and suspends audio cleanly.
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.code !== "Escape") return;
       const current = useGameStore.getState().status;
       if (current === "playing") setStatus("paused");
       else if (current === "paused") setStatus("playing");
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    const onVisibility = () => {
+      if (document.hidden) {
+        audio.suspend();
+        if (useGameStore.getState().status === "playing") setStatus("paused");
+      }
+    };
+    const onWindowBlur = () => {
+      gameRef.current?.clearInputs();
+      if (useGameStore.getState().status === "playing") setStatus("paused");
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onWindowBlur);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onWindowBlur);
+    };
   }, [setStatus]);
 
   const activeLevel = getLevelById(selectedLevelId);
@@ -122,7 +138,10 @@ export default function GameCanvas() {
   return (
     <div
       ref={containerRef}
-      onPointerDown={() => audio.resume()}
+      onPointerDown={() => {
+        window.focus?.();
+        audio.resume();
+      }}
       className="touch-game-surface relative h-[100dvh] w-full overflow-hidden bg-sky-200"
     >
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />

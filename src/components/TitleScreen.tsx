@@ -203,7 +203,7 @@ export default function TitleScreen() {
       <div
         className="touch-game-surface relative flex h-[100dvh] w-full flex-col justify-between overflow-hidden bg-cover bg-center px-3 py-2"
         style={{
-          backgroundImage: "url(/images/title-hero.jpg)",
+          backgroundImage: "url(./images/title-hero.jpg)",
           paddingTop: "max(0.45rem, env(safe-area-inset-top))",
           paddingBottom: "max(0.45rem, env(safe-area-inset-bottom))",
           paddingLeft: "max(0.75rem, env(safe-area-inset-left))",
@@ -434,6 +434,7 @@ export default function TitleScreen() {
 
             <button
               onClick={() => {
+                window.focus?.();
                 audio.resume();
                 audio.play("click");
                 void tryLockLandscape();
@@ -470,7 +471,7 @@ export default function TitleScreen() {
   return (
     <div
       className="relative flex min-h-screen w-full flex-col justify-between overflow-x-hidden bg-cover bg-center px-4 py-4 sm:px-6 sm:py-5"
-      style={{ backgroundImage: "url(/images/title-hero.jpg)" }}
+      style={{ backgroundImage: "url(./images/title-hero.jpg)" }}
     >
       {/* Atmospheric racing vignette */}
       <div className="absolute inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/40 to-slate-950/85" />
@@ -694,6 +695,7 @@ export default function TitleScreen() {
 
           <button
             onClick={() => {
+              window.focus?.();
               audio.resume();
               audio.play("click");
               startGame();
