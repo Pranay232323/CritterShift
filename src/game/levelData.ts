@@ -89,6 +89,8 @@ export interface LevelDefinition {
   landmarks: { x: number; y: number; label: string }[];
   /** The advertised journey length, kept separate from world pixels for the title card. */
   journeyDistanceKm?: number;
+  /** Target time in ms for the 2nd star rating. */
+  parTimeMs?: number;
 }
 
 const BASELINE = 560;
@@ -328,8 +330,8 @@ const hollow: LevelDefinition = {
     { x: 3260, y: 345, w: 150, h: 20 },
     { x: 3520, y: 395, w: 150, h: 20 },
     // Gap 2 (4330..4860)
-    { x: 4410, y: 455, w: 150, h: 20 },
-    { x: 4650, y: 405, w: 150, h: 20 },
+    { x: 4410, y: 440, w: 150, h: 20 },
+    { x: 4650, y: 385, w: 150, h: 20 },
     // Upper route 2
     { x: 5680, y: 405, w: 160, h: 20 },
     { x: 5940, y: 350, w: 160, h: 20 },
@@ -346,7 +348,7 @@ const hollow: LevelDefinition = {
     { id: "h-bounce-1", x: 1825, y: 455, w: 96, power: 12.5 },
     { id: "h-bounce-2", x: 2065, y: 415, w: 96, power: 13 },
     { id: "h-bounce-3", x: 2840, w: 90, power: 13 },
-    { id: "h-bounce-4", x: 4435, y: 455, w: 96, power: 13 },
+    { id: "h-bounce-4", x: 4435, y: 440, w: 96, power: 13 },
     { id: "h-bounce-5", x: 5520, w: 90, power: 12.5 },
     { id: "h-bounce-6", x: 6940, y: 470, w: 92, power: 13 },
   ],
@@ -435,8 +437,8 @@ const canopy: LevelDefinition = {
   groundPolylines: canopyGround,
   platforms: [
     // Gap 1 (1380..1840)
-    { x: 1440, y: 450, w: 150, h: 20 },
-    { x: 1650, y: 405, w: 150, h: 20 },
+    { x: 1440, y: 425, w: 150, h: 20 },
+    { x: 1650, y: 368, w: 150, h: 20 },
     // High canopy platforms
     { x: 2500, y: 410, w: 180, h: 20 },
     { x: 2780, y: 360, w: 180, h: 20 },
@@ -448,8 +450,8 @@ const canopy: LevelDefinition = {
     { x: 6700, y: 310, w: 180, h: 20 },
     { x: 7000, y: 260, w: 180, h: 20 },
     // Gap 3 (7980..8460)
-    { x: 8060, y: 445, w: 150, h: 20 },
-    { x: 8260, y: 405, w: 150, h: 20 },
+    { x: 8060, y: 410, w: 150, h: 20 },
+    { x: 8260, y: 348, w: 150, h: 20 },
   ],
   hazards: [
     { x: 1410, y: 700, w: 400, h: 70 },
@@ -632,11 +634,11 @@ const frostpeak: LevelDefinition = {
   groundPolylines: frostpeakGround,
   platforms: [
     // Gap 1 (1380..1860)
-    { x: 1460, y: 465, w: 150, h: 20 }, { x: 1660, y: 425, w: 150, h: 20 },
+    { x: 1460, y: 420, w: 150, h: 20 }, { x: 1660, y: 358, w: 150, h: 20 },
     // Gap 2 (4680..5220)
     { x: 4740, y: 450, w: 160, h: 20 }, { x: 4980, y: 405, w: 160, h: 20 },
     // Gap 3 (8680..9120)
-    { x: 8730, y: 440, w: 150, h: 20 }, { x: 8920, y: 405, w: 150, h: 20 },
+    { x: 8730, y: 395, w: 150, h: 20 }, { x: 8920, y: 333, w: 150, h: 20 },
     // Gap 4 (12380..12880)
     { x: 12000, y: 410, w: 170, h: 20 },
     { x: 12440, y: 455, w: 170, h: 20 },
@@ -978,10 +980,10 @@ const WORLD_BLUEPRINTS: WorldBlueprint[] = [
       { type: "thermalGorge", width: 880, islands: 2 },
     ],
   },
-  // World 20: Grand Finale!
+  // World 20
   {
     name: "Glacier Relay 20",
-    subtitle: "The ultimate alpine gauntlet: ice canyons, twin magnet spires, and summit plunge.",
+    subtitle: "Alpine canyons, twin magnet spires, and an icy summit plunge.",
     biomeIndex: 4,
     tier: 3,
     segments: [
@@ -992,6 +994,435 @@ const WORLD_BLUEPRINTS: WorldBlueprint[] = [
       { type: "spikeTrench", width: 880, platforms: 3, bounce: true },
       { type: "gauntlet", style: "hurdles", count: 5 },
       { type: "plunge", drop: 135, len: 980, gapWidth: 780, updraft: true },
+    ],
+  },
+  // Worlds 21–25: Chapter 3 — Skyway & Canyon Trials
+  {
+    name: "Piston Overdrive 21",
+    subtitle: "Six-crate turbo bursts, twin relays, and high-speed factory plunges.",
+    biomeIndex: 0,
+    tier: 3,
+    segments: [
+      { type: "gauntlet", style: "crates", count: 6 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "hills", len: 2300, dy: -100, amp1: 40, wl1: 780, amp2: 18, wl2: 340, boost: true },
+      { type: "plunge", drop: 120, len: 920, gapWidth: 720, updraft: true },
+      { type: "bounceCanyon", width: 840, caps: 4, updraft: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+    ],
+  },
+  {
+    name: "Sporelight Gorge 22",
+    subtitle: "Thread suspended mushroom rails above glowing spore canyons.",
+    biomeIndex: 1,
+    tier: 3,
+    segments: [
+      { type: "bounceCanyon", width: 880, caps: 4, updraft: true },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "thermalGorge", width: 940, islands: 2 },
+      { type: "gauntlet", style: "bypass", count: 5 },
+      { type: "hills", len: 2100, dy: -80, amp1: 42, wl1: 740, amp2: 18, wl2: 320 },
+      { type: "bounceCanyon", width: 900, caps: 5, updraft: true },
+    ],
+  },
+  {
+    name: "Canopy Vortex 23",
+    subtitle: "Leap between stepped treetop rails and spike-lined forest trenches.",
+    biomeIndex: 2,
+    tier: 3,
+    segments: [
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "gauntlet", style: "bypass", count: 5 },
+      { type: "spikeTrench", width: 860, platforms: 3, bounce: true },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "hills", len: 2400, dy: -110, amp1: 44, wl1: 820, amp2: 20, wl2: 350, boost: true },
+      { type: "rampGap", width: 700, rampRise: 185, stones: 2, bounce: true, updraft: true },
+    ],
+  },
+  {
+    name: "Mirage Ridge 24",
+    subtitle: "Climb scorching dunes into sweeping thermal gorges and twin rails.",
+    biomeIndex: 3,
+    tier: 3,
+    segments: [
+      { type: "hills", len: 2000, dy: -120, amp1: 38, wl1: 840, boost: true },
+      { type: "plunge", drop: 130, len: 960, gapWidth: 760, updraft: true },
+      { type: "thermalGorge", width: 980, islands: 2 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "spikeTrench", width: 880, platforms: 3, bounce: true },
+      { type: "gauntlet", style: "hurdles", count: 5 },
+    ],
+  },
+  {
+    name: "Permafrost Peak 25",
+    subtitle: "Bridge frozen crevasses on hanging rails before a steep glacier drop.",
+    biomeIndex: 4,
+    tier: 3,
+    segments: [
+      { type: "rampGap", width: 680, rampRise: 180, stones: 2, bounce: true, updraft: true },
+      { type: "bounceCanyon", width: 860, caps: 4, updraft: true },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "gauntlet", style: "hurdles", count: 5 },
+      { type: "thermalGorge", width: 960, islands: 2 },
+      { type: "plunge", drop: 135, len: 980, gapWidth: 780, updraft: true },
+    ],
+  },
+  // Worlds 26–35: Chapter 4 — Turbo & Magnet Masters
+  {
+    name: "Gearworks Relay 26",
+    subtitle: "Chain stepped and twin magnet skyways across brass spike pits.",
+    biomeIndex: 0,
+    tier: 4,
+    segments: [
+      { type: "gauntlet", style: "crates", count: 6 },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "spikeTrench", width: 900, platforms: 3, bounce: true },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "gauntlet", style: "bypass", count: 5 },
+      { type: "plunge", drop: 125, len: 940, gapWidth: 760, updraft: true },
+    ],
+  },
+  {
+    name: "Glowcap Abyss 27",
+    subtitle: "Two multi-cap mushroom canyons split by an overhead magnet glide.",
+    biomeIndex: 1,
+    tier: 4,
+    segments: [
+      { type: "bounceCanyon", width: 900, caps: 4, updraft: true },
+      { type: "thermalGorge", width: 980, islands: 2 },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "bounceCanyon", width: 920, caps: 5, updraft: true },
+      { type: "spikeTrench", width: 880, platforms: 3, bounce: true },
+      { type: "rampGap", width: 720, rampRise: 185, stones: 2, bounce: true, updraft: true },
+    ],
+  },
+  {
+    name: "Timberline Twist 28",
+    subtitle: "High-speed treetop switchbacks and back-to-back rail transfers.",
+    biomeIndex: 2,
+    tier: 4,
+    segments: [
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "hills", len: 2400, dy: -100, amp1: 46, wl1: 800, amp2: 20, wl2: 340, boost: true },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "gauntlet", style: "bypass", count: 5 },
+      { type: "thermalGorge", width: 1000, islands: 2 },
+    ],
+  },
+  {
+    name: "Sirocco Dunes 29",
+    subtitle: "Soar across twin desert thermals and smash dune-top crate runs.",
+    biomeIndex: 3,
+    tier: 4,
+    segments: [
+      { type: "plunge", drop: 125, len: 940, gapWidth: 760, updraft: true },
+      { type: "thermalGorge", width: 1020, islands: 2 },
+      { type: "hills", len: 2300, dy: -70, amp1: 44, wl1: 920, amp2: 18, wl2: 400, boost: true, crates: 4 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "spikeTrench", width: 920, platforms: 3, bounce: true },
+      { type: "plunge", drop: 130, len: 980, gapWidth: 800, updraft: true },
+    ],
+  },
+  {
+    name: "Avalanche Run 30",
+    subtitle: "Five-cap ice bounces, stepped spires, and a roaring alpine plunge.",
+    biomeIndex: 4,
+    tier: 4,
+    segments: [
+      { type: "hills", len: 2100, dy: -140, amp1: 40, wl1: 820, boost: true },
+      { type: "bounceCanyon", width: 940, caps: 5, updraft: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "thermalGorge", width: 980, islands: 2 },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "plunge", drop: 135, len: 1000, gapWidth: 800, updraft: true },
+    ],
+  },
+  {
+    name: "Foundry Blitz 31",
+    subtitle: "Relentless mechanical crate runs, twin arches, and stepped spires.",
+    biomeIndex: 0,
+    tier: 4,
+    segments: [
+      { type: "gauntlet", style: "crates", count: 6 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "spikeTrench", width: 920, platforms: 3, bounce: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "rampGap", width: 740, rampRise: 190, stones: 3, bounce: true, updraft: true },
+    ],
+  },
+  {
+    name: "Lumina Hollow 32",
+    subtitle: "Glide through midnight updrafts into five-cap bounce chains.",
+    biomeIndex: 1,
+    tier: 4,
+    segments: [
+      { type: "thermalGorge", width: 960, islands: 2 },
+      { type: "bounceCanyon", width: 920, caps: 5, updraft: true },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "gauntlet", style: "bypass", count: 6 },
+      { type: "spikeTrench", width: 900, platforms: 3, bounce: true },
+      { type: "bounceCanyon", width: 860, caps: 4, updraft: true },
+    ],
+  },
+  {
+    name: "Switchback Spire 33",
+    subtitle: "Master dual-spire magnet skyways above winding ridge hurdles.",
+    biomeIndex: 2,
+    tier: 4,
+    segments: [
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "rampGap", width: 720, rampRise: 180, stones: 2, bounce: true, updraft: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "plunge", drop: 120, len: 940, gapWidth: 780, updraft: true },
+      { type: "thermalGorge", width: 1000, islands: 2 },
+    ],
+  },
+  {
+    name: "Sunburst Canyon 34",
+    subtitle: "Ride massive desert updrafts and thread hanging rails over lava spikes.",
+    biomeIndex: 3,
+    tier: 4,
+    segments: [
+      { type: "hills", len: 2200, dy: -90, amp1: 44, wl1: 880, boost: true, crates: 3 },
+      { type: "thermalGorge", width: 1040, islands: 2 },
+      { type: "plunge", drop: 130, len: 960, gapWidth: 780, updraft: true },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "spikeTrench", width: 940, platforms: 3, bounce: true },
+      { type: "thermalGorge", width: 1020, islands: 2 },
+    ],
+  },
+  {
+    name: "Iceberg Gauntlet 35",
+    subtitle: "Slick icy hills, twin magnet towers, and precision hurdle sprints.",
+    biomeIndex: 4,
+    tier: 4,
+    segments: [
+      { type: "bounceCanyon", width: 900, caps: 4, updraft: true },
+      { type: "spikeTrench", width: 940, platforms: 3, bounce: true },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "hills", len: 2400, dy: -110, amp1: 46, wl1: 820, amp2: 20, wl2: 350, boost: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "plunge", drop: 135, len: 1000, gapWidth: 820, updraft: true },
+    ],
+  },
+  // Worlds 36–50: Chapter 5 — Apex Grand Prix
+  {
+    name: "Dynamo Expressway 36",
+    subtitle: "Apex-tier clockwork sprints with twin relays and mega-gaps.",
+    biomeIndex: 0,
+    tier: 5,
+    segments: [
+      { type: "gauntlet", style: "crates", count: 6 },
+      { type: "rampGap", width: 760, rampRise: 190, stones: 3, bounce: true, updraft: true },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "spikeTrench", width: 940, platforms: 3, bounce: true },
+      { type: "gauntlet", style: "bypass", count: 6 },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "plunge", drop: 130, len: 960, gapWidth: 800, updraft: true },
+    ],
+  },
+  {
+    name: "Moonshade Chasm 37",
+    subtitle: "Endless mushroom bounce chains and midnight thermal flights.",
+    biomeIndex: 1,
+    tier: 5,
+    segments: [
+      { type: "bounceCanyon", width: 940, caps: 5, updraft: true },
+      { type: "thermalGorge", width: 1020, islands: 2 },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "spikeTrench", width: 940, platforms: 3, bounce: true },
+      { type: "gauntlet", style: "bypass", count: 6 },
+      { type: "bounceCanyon", width: 920, caps: 5, updraft: true },
+    ],
+  },
+  {
+    name: "Verdant Apex 38",
+    subtitle: "Triple-threat forest rails, elevated bypasses, and ridge jumps.",
+    biomeIndex: 2,
+    tier: 5,
+    segments: [
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "hills", len: 2400, dy: -110, amp1: 46, wl1: 820, amp2: 20, wl2: 350, boost: true },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "rampGap", width: 780, rampRise: 190, stones: 3, bounce: true, updraft: true },
+    ],
+  },
+  {
+    name: "Solaris Drop 39",
+    subtitle: "Double desert plunges across colossal sunflare updraft canyons.",
+    biomeIndex: 3,
+    tier: 5,
+    segments: [
+      { type: "hills", len: 1900, dy: -120, amp1: 42, wl1: 820, boost: true },
+      { type: "plunge", drop: 135, len: 980, gapWidth: 820, updraft: true },
+      { type: "thermalGorge", width: 1060, islands: 2 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "spikeTrench", width: 960, platforms: 3, bounce: true },
+      { type: "plunge", drop: 135, len: 1000, gapWidth: 820, updraft: true },
+    ],
+  },
+  {
+    name: "Frostbite Circuit 40",
+    subtitle: "Sub-zero hurdles, five-cap bounces, and twin glacier spires.",
+    biomeIndex: 4,
+    tier: 5,
+    segments: [
+      { type: "bounceCanyon", width: 940, caps: 5, updraft: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "thermalGorge", width: 1040, islands: 2 },
+      { type: "spikeTrench", width: 960, platforms: 3, bounce: true },
+      { type: "plunge", drop: 140, len: 1020, gapWidth: 840, updraft: true },
+    ],
+  },
+  {
+    name: "Clockwork Titan 41",
+    subtitle: "Full-throttle crate destruction into twin and stepped brass skyways.",
+    biomeIndex: 0,
+    tier: 5,
+    segments: [
+      { type: "gauntlet", style: "crates", count: 7 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "hills", len: 2300, dy: -95, amp1: 46, wl1: 790, amp2: 20, wl2: 330, boost: true },
+      { type: "spikeTrench", width: 960, platforms: 3, bounce: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "rampGap", width: 780, rampRise: 190, stones: 3, bounce: true, updraft: true },
+    ],
+  },
+  {
+    name: "Nebula Capway 42",
+    subtitle: "Bounce across glowing mushroom spires and suspended night rails.",
+    biomeIndex: 1,
+    tier: 5,
+    segments: [
+      { type: "bounceCanyon", width: 960, caps: 5, updraft: true },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "thermalGorge", width: 1040, islands: 2 },
+      { type: "gauntlet", style: "bypass", count: 6 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "bounceCanyon", width: 940, caps: 5, updraft: true },
+    ],
+  },
+  {
+    name: "Emerald Gauntlet 43",
+    subtitle: "Precision platforming, hanging vines, and relentless ridge hurdles.",
+    biomeIndex: 2,
+    tier: 5,
+    segments: [
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "spikeTrench", width: 960, platforms: 3, bounce: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "hills", len: 2400, dy: -110, amp1: 46, wl1: 820, amp2: 20, wl2: 350, boost: true },
+      { type: "thermalGorge", width: 1060, islands: 2 },
+    ],
+  },
+  {
+    name: "Inferno Thermal 44",
+    subtitle: "Blazing dune launches into colossal thermal chasms and twin rails.",
+    biomeIndex: 3,
+    tier: 5,
+    segments: [
+      { type: "plunge", drop: 130, len: 960, gapWidth: 800, updraft: true },
+      { type: "thermalGorge", width: 1080, islands: 2 },
+      { type: "gauntlet", style: "crates", count: 6 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "spikeTrench", width: 980, platforms: 3, bounce: true },
+      { type: "thermalGorge", width: 1040, islands: 2 },
+    ],
+  },
+  {
+    name: "Polar Vortex 45",
+    subtitle: "High-altitude ice ridges, five-cap bounces, and twin glacier arches.",
+    biomeIndex: 4,
+    tier: 5,
+    segments: [
+      { type: "hills", len: 2200, dy: -135, amp1: 44, wl1: 820, boost: true, crates: 4 },
+      { type: "bounceCanyon", width: 960, caps: 5, updraft: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "thermalGorge", width: 1060, islands: 2 },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "plunge", drop: 140, len: 1020, gapWidth: 850, updraft: true },
+    ],
+  },
+  {
+    name: "Omega Gearworks 46",
+    subtitle: "Turbo speedway into twin arches, spike trenches, and stepped spires.",
+    biomeIndex: 0,
+    tier: 5,
+    segments: [
+      { type: "gauntlet", style: "crates", count: 7 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "gauntlet", style: "bypass", count: 6 },
+      { type: "spikeTrench", width: 980, platforms: 3, bounce: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "plunge", drop: 135, len: 1000, gapWidth: 840, updraft: true },
+    ],
+  },
+  {
+    name: "Starlight Hollow 47",
+    subtitle: "Master rapid bounce chains, hanging rails, and midnight thermals.",
+    biomeIndex: 1,
+    tier: 5,
+    segments: [
+      { type: "bounceCanyon", width: 960, caps: 5, updraft: true },
+      { type: "thermalGorge", width: 1060, islands: 2 },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "gauntlet", style: "hurdles", count: 6 },
+      { type: "spikeTrench", width: 980, platforms: 3, bounce: true },
+      { type: "bounceCanyon", width: 960, caps: 5, updraft: true },
+    ],
+  },
+  {
+    name: "Skyline Switchback 48",
+    subtitle: "Every canopy trick combined: twin arches, hanging vines, and thermals.",
+    biomeIndex: 2,
+    tier: 5,
+    segments: [
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "gauntlet", style: "bypass", count: 6 },
+      { type: "magnet", style: "hanging", overPit: true },
+      { type: "spikeTrench", width: 980, platforms: 3, bounce: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "thermalGorge", width: 1080, islands: 2 },
+    ],
+  },
+  {
+    name: "Supernova Run 49",
+    subtitle: "Penultimate desert trial of colossal plunges, thermals, and twin rails.",
+    biomeIndex: 3,
+    tier: 5,
+    segments: [
+      { type: "hills", len: 2100, dy: -130, amp1: 46, wl1: 840, boost: true, crates: 4 },
+      { type: "plunge", drop: 140, len: 1020, gapWidth: 850, updraft: true },
+      { type: "thermalGorge", width: 1080, islands: 2 },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "spikeTrench", width: 1000, platforms: 3, bounce: true },
+      { type: "gauntlet", style: "hurdles", count: 7 },
+      { type: "plunge", drop: 140, len: 1020, gapWidth: 860, updraft: true },
+    ],
+  },
+  // World 50: Grand Championship Finale!
+  {
+    name: "Apex Glacier 50",
+    subtitle: "The ultimate 50th-world finale: ice bounces, twin spires, mega-thermal, and summit plunge.",
+    biomeIndex: 4,
+    tier: 5,
+    segments: [
+      { type: "hills", len: 2200, dy: -135, amp1: 46, wl1: 820, amp2: 20, wl2: 340, boost: true, crates: 4 },
+      { type: "bounceCanyon", width: 980, caps: 5, updraft: true },
+      { type: "magnet", style: "twin", overPit: true, spire: true },
+      { type: "thermalGorge", width: 1100, islands: 2 },
+      { type: "spikeTrench", width: 1000, platforms: 3, bounce: true },
+      { type: "magnet", style: "stepped", overPit: true, spire: true },
+      { type: "gauntlet", style: "hurdles", count: 7 },
+      { type: "plunge", drop: 140, len: 1040, gapWidth: 880, updraft: true },
     ],
   },
 ];
@@ -1072,7 +1503,7 @@ function makeExpedition(index: number): LevelDefinition {
       appendGround(pts);
 
       if (seg.boost) {
-        boostPads.push({ id: nextId("boost"), x: startX + Math.round(seg.len * 0.28), w: 125, power: 1.52 + bp.tier * 0.04 });
+        boostPads.push({ id: nextId("boost"), x: startX + Math.round(seg.len * 0.28), w: 125, power: 1.52 + Math.min(0.2, bp.tier * 0.04) });
       }
       if (seg.crates) {
         for (let c = 0; c < seg.crates; c++) {
@@ -1095,7 +1526,7 @@ function makeExpedition(index: number): LevelDefinition {
       const drop = seg.landDrop ?? rise;
       const rampLen = 260;
       if (seg.boost !== false) {
-        boostPads.push({ id: nextId("boost"), x: cursorX - 150, w: 125, power: 1.5 + bp.tier * 0.04 });
+        boostPads.push({ id: nextId("boost"), x: cursorX - 150, w: 125, power: 1.5 + Math.min(0.2, bp.tier * 0.04) });
       }
       landmarks.push({ x: cursorX + 40, y: cursorY, label: seg.updraft ? "glide" : "jump" });
       const topY = Math.max(350, cursorY - rise);
@@ -1106,7 +1537,8 @@ function makeExpedition(index: number): LevelDefinition {
       for (let i = 0; i < stones; i++) {
         const t = (i + 0.5) / stones;
         const px = Math.round(gapStart + seg.width * t - 70);
-        const py = Math.round(topY + 45 - (i % 2) * 40);
+        const progress = stones <= 1 ? 1 : i / (stones - 1);
+        const py = Math.round(topY + 28 - progress * 34);
         platforms.push({ x: px, y: py, w: 140, h: 20 });
         if (seg.bounce && i === 0) {
           bouncePads.push({ id: nextId("bounce"), x: px + 22, y: py, w: 94, power: 13.2 });
@@ -1132,7 +1564,7 @@ function makeExpedition(index: number): LevelDefinition {
         const waveY = i % 2 === 0 ? -45 : -95;
         const py = baseTop + waveY;
         platforms.push({ x: px, y: py, w: 130, h: 20 });
-        bouncePads.push({ id: nextId("bounce"), x: px + 18, y: py, w: 94, power: 13.2 + bp.tier * 0.2 });
+        bouncePads.push({ id: nextId("bounce"), x: px + 18, y: py, w: 94, power: 13.2 + Math.min(1.1, bp.tier * 0.2) });
         collectibles.push({ id: nextId("e"), x: px + 65, y: py - 105 });
       }
       hazards.push({ x: canyonStart + 20, y: Math.max(685, baseTop + 135), w: seg.width - 40, h: 55 });
@@ -1383,10 +1815,10 @@ function makeExpedition(index: number): LevelDefinition {
       const gapStart = cursorX;
       const gapEnd = gapStart + seg.gapWidth;
       platforms.push(
-        { x: gapStart + Math.round(seg.gapWidth * 0.25), y: launchY + 55, w: 140, h: 20 },
-        { x: gapStart + Math.round(seg.gapWidth * 0.62), y: launchY + 25, w: 140, h: 20 }
+        { x: gapStart + Math.round(seg.gapWidth * 0.25), y: launchY + 28, w: 140, h: 20 },
+        { x: gapStart + Math.round(seg.gapWidth * 0.62), y: launchY - 8, w: 140, h: 20 }
       );
-      bouncePads.push({ id: nextId("bounce"), x: gapStart + Math.round(seg.gapWidth * 0.25) + 24, y: launchY + 55, w: 92, power: 13.4 });
+      bouncePads.push({ id: nextId("bounce"), x: gapStart + Math.round(seg.gapWidth * 0.25) + 24, y: launchY + 28, w: 92, power: 13.4 });
       collectibles.push(
         { id: nextId("e"), x: gapStart + Math.round(seg.gapWidth * 0.45), y: launchY - 75 },
         { id: nextId("e"), x: gapStart + Math.round(seg.gapWidth * 0.78), y: launchY - 55 }
@@ -1491,15 +1923,39 @@ function surfaceYAt(level: LevelDefinition, x: number): number {
 
 function alignLevelSpawns(level: LevelDefinition): LevelDefinition {
   const collectibles = level.collectibles.map((collectible) => {
-    const terrainY = surfaceYAt(level, collectible.x);
+    const exactGroundY = surfaceYOnSegment(level, collectible.x);
+    const terrainY = exactGroundY ?? surfaceYAt(level, collectible.x);
     const platformY = level.platforms
       .filter((platform) => collectible.x >= platform.x && collectible.x <= platform.x + platform.w)
       .map((platform) => platform.y)
       .filter((y) => y >= collectible.y && y < terrainY)
       .sort((a, b) => a - b)[0];
     const supportY = platformY ?? terrainY;
-    // Preserve intentional aerial / magnet-rail orbs; snap ground-hugging or clipped orbs cleanly above surface.
-    const y = collectible.y < supportY - 75 ? collectible.y : supportY - 38;
+    const nearMagnet = level.magnetSegments.some(
+      (m) =>
+        collectible.x >= Math.min(m.x1, m.x2) - 45 &&
+        collectible.x <= Math.max(m.x1, m.x2) + 45 &&
+        collectible.y <= Math.max(m.y1, m.y2) + 20
+    );
+    const inFlightZone = level.flightZones.some(
+      (z) => collectible.x >= z.startX && collectible.x <= z.endX
+    );
+    const nearBounce = (level.bouncePads ?? []).some(
+      (b) => collectible.x >= b.x - 40 && collectible.x <= b.x + (b.w ?? 86) + 180
+    );
+    const overObstacle = (level.obstacles ?? []).some(
+      (o) => collectible.x >= o.x - 30 && collectible.x <= o.x + o.w + 30
+    );
+
+    let y = collectible.y;
+    if (y > supportY - 34) {
+      y = supportY - 40;
+    } else if (exactGroundY !== null && !nearMagnet && !inFlightZone && !nearBounce) {
+      const maxJumpClearance = overObstacle ? 115 : 85;
+      if (supportY - y > maxJumpClearance) {
+        y = supportY - 44;
+      }
+    }
     return { ...collectible, y };
   });
 
@@ -1557,11 +2013,16 @@ export const LEVELS: LevelDefinition[] = [
   canopy,
   sunscorch,
   frostpeak,
-  ...Array.from({ length: 15 }, (_, index) => makeExpedition(index)),
-].map((level, index) => ({
-  ...alignLevelSpawns(level),
-  journeyDistanceKm: level.journeyDistanceKm ?? 50 + index * 5,
-}));
+  ...Array.from({ length: WORLD_BLUEPRINTS.length }, (_, index) => makeExpedition(index)),
+].map((level, index) => {
+  const aligned = alignLevelSpawns(level);
+  const parTimeMs = aligned.parTimeMs ?? Math.round((aligned.finish.x / 320) * 1000 + aligned.checkpoints.length * 2200);
+  return {
+    ...aligned,
+    journeyDistanceKm: aligned.journeyDistanceKm ?? 50 + index * 5,
+    parTimeMs,
+  };
+});
 
 export const FIRST_LEVEL_ID = garden.id;
 

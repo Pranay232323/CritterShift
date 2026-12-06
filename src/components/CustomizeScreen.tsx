@@ -1,7 +1,10 @@
-import { COLOR_SCHEMES } from "../game/colorSchemes";
+import { useEffect, useRef, useState } from "react";
+import { COLOR_SCHEMES, getColorScheme } from "../game/colorSchemes";
 import { useGameStore } from "../game/store";
 import { audio } from "../game/engine/audio";
-import { VEHICLES } from "../game/vehicles";
+import { getVehicle, VEHICLES } from "../game/vehicles";
+import { drawShiftling } from "../game/engine/drawShiftling";
+import type { MovementForm } from "../game/types";
 
 export default function CustomizeScreen() {
   const save = useGameStore((s) => s.save);
@@ -12,56 +15,192 @@ export default function CustomizeScreen() {
   const selectVehicle = useGameStore((s) => s.selectVehicle);
   const purchaseUpgrade = useGameStore((s) => s.purchaseUpgrade);
 
+  const [previewForm, setPreviewForm] = useState<MovementForm>("roll");
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let raf = 0;
+    const start = performance.now();
+    const render = (now: number) => {
+      const t = (now - start) / 1000;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = 360;
+      const h = 150;
+      if (canvas.width !== w * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, "#1e293b");
+      sky.addColorStop(1, "#0f172a");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Garage floor strip
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(0, 114, w, 4);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(0, 118, w, 32);
+
+      const vehicle = getVehicle(selectedVehicleId);
+      const colors = getColorScheme(save.selectedColor);
+      const wheelOffsetX = Math.round(vehicle.bodyWidth * 0.38);
+      const wheelOffsetY = Math.round(vehicle.bodyHeight * 0.52);
+      const cx = w / 2;
+      const bob = previewForm === "glide" ? Math.sin(t * 3) * 8 - 18 : previewForm === "magnet" ? -14 : 0;
+      const cy = 114 - vehicle.wheelRadius - wheelOffsetY + bob;
+      const spin = previewForm === "roll" ? t * 4 : t * 1.5;
+
+      drawShiftling(
+        ctx,
+        cx,
+        cy,
+        colors,
+        {
+          form: previewForm,
+          vehicleId: vehicle.id,
+          wheelRadius: vehicle.wheelRadius,
+          angle: previewForm === "glide" ? Math.sin(t * 2) * 0.08 : 0,
+          facing: 1,
+          squash: 0,
+          wingT: previewForm === "glide" ? 1 : 0,
+          magnetGlow: previewForm === "magnet" ? 0.9 : 0,
+          eyeBlink: Math.floor(t * 2) % 9 === 0,
+          transformFlash: 0,
+          grounded: previewForm === "roll",
+          airTime: previewForm === "glide" ? 0.5 : 0,
+          timeSec: t,
+          celebrating: false,
+        },
+        { x: cx - wheelOffsetX, y: cy + wheelOffsetY, angle: spin },
+        { x: cx + wheelOffsetX, y: cy + wheelOffsetY, angle: spin }
+      );
+
+      raf = requestAnimationFrame(render);
+    };
+    raf = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(raf);
+  }, [selectedVehicleId, save.selectedColor, previewForm]);
+
+  const activeVehicle = getVehicle(selectedVehicleId);
+
   return (
-    <div className="flex min-h-screen w-full flex-col items-center bg-gradient-to-b from-indigo-100 via-sky-50 to-emerald-50 px-4 py-8">
-      <div className="mb-6 flex w-full max-w-3xl items-center justify-between">
-        <h1 className="text-3xl font-black text-slate-800">Customize your Shiftling</h1>
-        <div className="rounded-full bg-amber-100 px-4 py-2 text-sm font-bold text-amber-700 ring-1 ring-amber-300">
-          ⚡ {save.totalEnergyBanked} Energy Banked
+    <div className="flex min-h-screen w-full flex-col items-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 px-4 py-6 text-white sm:py-8">
+      <div className="mb-5 flex w-full max-w-4xl items-center justify-between gap-3">
+        <div>
+          <span className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">Wildwheel Workshop</span>
+          <h1 className="text-2xl font-black italic tracking-tight sm:text-3xl">SHIFTLING GARAGE</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="rounded-2xl bg-amber-400/15 px-4 py-2 text-sm font-black text-amber-300 ring-1 ring-amber-300/40">
+            ⚡ {save.totalEnergyBanked} Energy
+          </div>
+          <button
+            onClick={() => {
+              audio.play("click");
+              closeCustomize();
+            }}
+            className="rounded-2xl bg-white/15 px-4 py-2 text-sm font-extrabold text-white ring-1 ring-white/25 transition hover:bg-white/25"
+          >
+            {status === "customize" ? "← Back" : "Done"}
+          </button>
         </div>
       </div>
 
-      <div className="grid w-full max-w-3xl grid-cols-2 gap-4 sm:grid-cols-3">
-        {COLOR_SCHEMES.map((scheme) => {
-          const unlocked = save.unlockedColors.includes(scheme.id);
-          const selected = save.selectedColor === scheme.id;
-          const affordable = save.totalEnergyBanked >= scheme.cost;
-          return (
-            <button
-              key={scheme.id}
-              onClick={() => {
-                audio.play("click");
-                selectColor(scheme.id);
-              }}
-              className={`flex flex-col items-center gap-2 rounded-2xl p-4 ring-2 transition active:scale-95 ${
-                selected ? "bg-white ring-amber-400 shadow-lg" : "bg-white/70 ring-slate-200 hover:bg-white"
-              }`}
-            >
-              <div className="relative flex h-16 w-24 items-center justify-center">
-                <div
-                  className="h-10 w-20 rounded-full border-2"
-                  style={{ backgroundColor: scheme.primary, borderColor: scheme.secondary }}
-                />
-                <div
-                  className="absolute left-1/2 top-1 h-7 w-7 -translate-x-1/2 rounded-full border-2 border-slate-700/20 bg-white"
-                  style={{ boxShadow: `0 0 0 3px ${scheme.accent} inset` }}
-                />
-              </div>
-              <span className="text-sm font-bold text-slate-700">{scheme.name}</span>
-              {!unlocked && (
-                <span className={`text-xs font-bold ${affordable ? "text-emerald-600" : "text-rose-500"}`}>
-                  🔒 {scheme.cost}⚡
-                </span>
-              )}
-              {unlocked && selected && <span className="text-xs font-bold text-amber-600">✓ EQUIPPED</span>}
-              {unlocked && !selected && <span className="text-xs font-semibold text-slate-400">Tap to equip</span>}
-            </button>
-          );
-        })}
+      {/* Live Preview Stage */}
+      <div className="mb-7 flex w-full max-w-4xl flex-col items-center gap-4 rounded-3xl bg-white/5 p-4 shadow-2xl ring-1 ring-white/15 backdrop-blur-md sm:flex-row sm:items-stretch">
+        <div className="flex flex-col items-center gap-2">
+          <canvas
+            ref={canvasRef}
+            className="h-[150px] w-[320px] rounded-2xl ring-2 ring-sky-400/35 sm:w-[360px]"
+          />
+          <div className="flex gap-1.5">
+            {(["roll", "glide", "magnet"] as MovementForm[]).map((f) => (
+              <button
+                key={f}
+                onClick={() => {
+                  audio.play("click");
+                  setPreviewForm(f);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider transition ${
+                  previewForm === f
+                    ? "bg-amber-400 text-amber-950"
+                    : "bg-white/10 text-slate-300 hover:bg-white/20"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col justify-between gap-2 px-2">
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-black text-white">{activeVehicle.name}</h2>
+              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300 ring-1 ring-emerald-400/40">
+                EQUIPPED
+              </span>
+            </div>
+            <p className="mt-1 text-xs font-medium text-slate-300">{activeVehicle.description}</p>
+          </div>
+          <div className="space-y-1.5 text-xs">
+            <StatBar label="Top Speed" pct={((activeVehicle.maxSpeed + save.vehicleUpgrades.engine * 0.8 - 11) / 11) * 100} />
+            <StatBar label="Climb Drive" pct={((activeVehicle.drive + save.vehicleUpgrades.engine * 0.035 - 0.14) / 0.33) * 100} />
+            <StatBar label="Jump Lift" pct={((activeVehicle.jump + save.vehicleUpgrades.jump * 0.55 - 7) / 6) * 100} />
+            <StatBar label="Grip & Susp." pct={(activeVehicle.suspension + save.vehicleUpgrades.suspension * 0.02) * 100} />
+          </div>
+        </div>
       </div>
 
-      <section className="mt-10 w-full max-w-3xl">
-        <h2 className="mb-3 text-2xl font-black text-slate-800">Choose your ride</h2>
+      <section className="w-full max-w-4xl">
+        <h2 className="mb-3 text-lg font-black uppercase tracking-wider text-slate-200">Paint Schemes</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+          {COLOR_SCHEMES.map((scheme) => {
+            const unlocked = save.unlockedColors.includes(scheme.id);
+            const selected = save.selectedColor === scheme.id;
+            const affordable = save.totalEnergyBanked >= scheme.cost;
+            return (
+              <button
+                key={scheme.id}
+                onClick={() => {
+                  audio.play("click");
+                  selectColor(scheme.id);
+                }}
+                className={`flex flex-col items-center gap-1.5 rounded-2xl p-3 ring-2 transition active:scale-95 ${
+                  selected
+                    ? "bg-amber-400/15 ring-amber-300 shadow-lg"
+                    : "bg-white/5 ring-white/10 hover:bg-white/10"
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="h-5 w-5 rounded-full border border-white/25" style={{ backgroundColor: scheme.primary }} />
+                  <span className="h-5 w-5 rounded-full border border-white/25" style={{ backgroundColor: scheme.secondary }} />
+                  <span className="h-5 w-5 rounded-full border border-white/25" style={{ backgroundColor: scheme.accent }} />
+                </div>
+                <span className="text-xs font-bold text-white">{scheme.name}</span>
+                {!unlocked && (
+                  <span className={`text-[11px] font-extrabold ${affordable ? "text-emerald-300" : "text-rose-400"}`}>
+                    🔒 {scheme.cost}⚡
+                  </span>
+                )}
+                {unlocked && selected && <span className="text-[10px] font-extrabold text-amber-300">✓ EQUIPPED</span>}
+                {unlocked && !selected && <span className="text-[10px] font-semibold text-slate-400">Equip</span>}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="mt-8 w-full max-w-4xl">
+        <h2 className="mb-3 text-lg font-black uppercase tracking-wider text-slate-200">Choose Your Machine</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           {VEHICLES.map((vehicle) => {
             const unlocked = save.unlockedVehicleIds.includes(vehicle.id);
@@ -76,14 +215,16 @@ export default function CustomizeScreen() {
                   selectVehicle(vehicle.id);
                 }}
                 disabled={!unlocked && !affordable}
-                className={`rounded-2xl bg-white p-4 text-left ring-2 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 ${
-                  selected ? "ring-amber-400 shadow-lg" : "ring-slate-200 hover:ring-slate-300"
+                className={`rounded-2xl p-4 text-left ring-2 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+                  selected
+                    ? "bg-amber-400/15 ring-amber-300 shadow-lg"
+                    : "bg-white/5 ring-white/10 hover:bg-white/10"
                 }`}
               >
-                <span className="block text-lg font-black text-slate-800">{vehicle.name}</span>
-                <span className="mt-1 block min-h-10 text-xs font-medium text-slate-500">{vehicle.description}</span>
-                <span className="mt-3 block text-xs font-extrabold text-amber-700">
-                  {selected ? "EQUIPPED" : unlocked ? "TAP TO EQUIP" : affordable ? `UNLOCK · ${vehicle.cost} ⚡` : `NEED ${vehicle.cost} ⚡`}
+                <span className="block text-base font-black text-white">{vehicle.name}</span>
+                <span className="mt-1 block min-h-9 text-xs font-medium text-slate-300">{vehicle.description}</span>
+                <span className="mt-2 block text-xs font-extrabold text-amber-300">
+                  {selected ? "✓ EQUIPPED" : unlocked ? "TAP TO EQUIP" : affordable ? `UNLOCK · ${vehicle.cost} ⚡` : `NEED ${vehicle.cost} ⚡`}
                 </span>
               </button>
             );
@@ -91,8 +232,8 @@ export default function CustomizeScreen() {
         </div>
       </section>
 
-      <section className="mt-8 w-full max-w-3xl">
-        <h2 className="mb-3 text-2xl font-black text-slate-800">Workshop upgrades</h2>
+      <section className="mt-8 w-full max-w-4xl">
+        <h2 className="mb-3 text-lg font-black uppercase tracking-wider text-slate-200">Workshop Upgrades</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <UpgradeCard
             label="Engine"
@@ -109,7 +250,7 @@ export default function CustomizeScreen() {
             onBuy={() => purchaseUpgrade("suspension")}
           />
           <UpgradeCard
-            label="Jump springs"
+            label="Jump Springs"
             detail="More height and lift while gliding."
             level={save.vehicleUpgrades.jump}
             energy={save.totalEnergyBanked}
@@ -117,16 +258,18 @@ export default function CustomizeScreen() {
           />
         </div>
       </section>
+    </div>
+  );
+}
 
-      <button
-        onClick={() => {
-          audio.play("click");
-          closeCustomize();
-        }}
-        className="mt-8 rounded-xl bg-slate-800 px-8 py-3 text-lg font-bold text-white shadow-[0_4px_0_rgba(0,0,0,0.3)] transition active:translate-y-1 active:shadow-none"
-      >
-        {status === "customize" ? "Back" : "Done"}
-      </button>
+function StatBar({ label, pct }: { label: string; pct: number }) {
+  const clamped = Math.max(12, Math.min(100, Math.round(pct)));
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-24 font-bold text-slate-300">{label}</span>
+      <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full bg-gradient-to-r from-amber-300 to-emerald-400 transition-all" style={{ width: `${clamped}%` }} />
+      </div>
     </div>
   );
 }
@@ -147,19 +290,19 @@ function UpgradeCard({
   const cost = 15 + level * 12;
   const maxed = level >= 5;
   return (
-    <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+    <div className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/15">
       <div className="flex items-center justify-between">
-        <h3 className="font-extrabold text-slate-800">{label}</h3>
-        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-black text-slate-600">{level}/5</span>
+        <h3 className="font-extrabold text-white">{label}</h3>
+        <span className="rounded-full bg-white/10 px-2 py-1 text-xs font-black text-amber-300">{level}/5</span>
       </div>
-      <p className="mt-2 min-h-10 text-xs font-medium text-slate-500">{detail}</p>
+      <p className="mt-2 min-h-10 text-xs font-medium text-slate-300">{detail}</p>
       <button
         disabled={maxed || energy < cost}
         onClick={() => {
           audio.play("click");
           onBuy();
         }}
-        className="mt-3 w-full rounded-xl bg-amber-300 px-3 py-2 text-sm font-extrabold text-amber-950 disabled:cursor-not-allowed disabled:opacity-45"
+        className="mt-3 w-full rounded-xl bg-amber-300 px-3 py-2 text-sm font-extrabold text-amber-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {maxed ? "MAX LEVEL" : `Upgrade · ${cost} ⚡`}
       </button>

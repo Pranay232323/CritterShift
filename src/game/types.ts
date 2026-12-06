@@ -17,6 +17,15 @@ export interface ColorScheme {
   accent: string;
 }
 
+export interface GhostFrame {
+  t: number;
+  x: number;
+  y: number;
+  a: number;
+  f: 1 | -1;
+  m: 0 | 1 | 2;
+}
+
 export interface SaveData {
   bestTimeMs: number | null;
   bestEnergy: number;
@@ -28,7 +37,10 @@ export interface SaveData {
   levelCompletedOnce: boolean;
   unlockedLevelIds: string[];
   selectedLevelId: string;
+  unlockAllWorlds: boolean;
   bestTimes: Record<string, number>;
+  worldStars: Record<string, number>;
+  ghostRuns: Record<string, GhostFrame[]>;
   unlockedVehicleIds: string[];
   selectedVehicleId: string;
   vehicleUpgrades: {
@@ -37,6 +49,7 @@ export interface SaveData {
     jump: number;
   };
   muted: boolean;
+  musicMuted: boolean;
 }
 
 export interface HudSnapshot {
@@ -54,5 +67,6 @@ export interface HudSnapshot {
   canGlide: boolean;
   wingEnergy: number;
   inUpdraft: boolean;
+  recovering: boolean;
   message: string | null;
 }

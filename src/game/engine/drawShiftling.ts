@@ -116,10 +116,17 @@ export function drawShiftling(
     }
   }
 
-  // body pod
+  // body pod (distinct silhouette per vehicle)
   ctx.fillStyle = colors.primary;
-  const bodyWidth = state.vehicleId === "bumble" ? 64 : state.vehicleId === "cloudhopper" ? 54 : 58;
-  const bodyHeight = state.vehicleId === "bumble" ? 32 : state.vehicleId === "cloudhopper" ? 28 : 30;
+  const dims: Record<string, { w: number; h: number }> = {
+    sprout: { w: 58, h: 30 },
+    bumble: { w: 64, h: 32 },
+    cloudhopper: { w: 54, h: 28 },
+    rockhopper: { w: 70, h: 34 },
+    swiftwing: { w: 60, h: 24 },
+    tidecrawler: { w: 64, h: 28 },
+  };
+  const { w: bodyWidth, h: bodyHeight } = dims[state.vehicleId] ?? dims.sprout;
   roundedRect(ctx, bodyWidth, bodyHeight, bodyHeight / 2);
   ctx.fill();
   ctx.strokeStyle = shade(colors.primary, -25);
@@ -127,26 +134,70 @@ export function drawShiftling(
   ctx.stroke();
 
   if (state.vehicleId === "bumble") {
+    // Twin rear exhaust pipes
     ctx.strokeStyle = colors.accent;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(-25, -8);
-    ctx.lineTo(-33, -12);
+    ctx.lineTo(-35, -13);
     ctx.moveTo(-25, 8);
-    ctx.lineTo(-33, 12);
+    ctx.lineTo(-35, 13);
     ctx.stroke();
   } else if (state.vehicleId === "cloudhopper") {
+    // Airy wing vents
     ctx.fillStyle = colors.accent;
     ctx.beginPath();
-    ctx.arc(-20, -12, 3, 0, Math.PI * 2);
-    ctx.arc(-10, -15, 2, 0, Math.PI * 2);
+    ctx.arc(-20, -12, 3.2, 0, Math.PI * 2);
+    ctx.arc(-10, -15, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (state.vehicleId === "rockhopper") {
+    // Heavy tubular roll-cage & front bullbar
+    ctx.strokeStyle = shade(colors.secondary, -25);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-22, -16);
+    ctx.lineTo(-14, -24);
+    ctx.lineTo(14, -24);
+    ctx.lineTo(22, -16);
+    ctx.stroke();
+    ctx.strokeStyle = colors.accent;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(31, -8);
+    ctx.lineTo(36, 0);
+    ctx.lineTo(31, 10);
+    ctx.stroke();
+  } else if (state.vehicleId === "swiftwing") {
+    // Aerodynamic rear spoiler & racing stripe
+    ctx.fillStyle = colors.accent;
+    ctx.beginPath();
+    ctx.moveTo(-24, -10);
+    ctx.lineTo(-37, -20);
+    ctx.lineTo(-27, -20);
+    ctx.lineTo(-18, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#ffffffaa";
+    ctx.fillRect(-18, -6, 20, 4);
+  } else if (state.vehicleId === "tidecrawler") {
+    // Glowing magnetic side coils
+    ctx.fillStyle = colors.accent;
+    ctx.beginPath();
+    ctx.roundRect(-26, -15, 16, 6, 3);
+    ctx.roundRect(-26, 9, 16, 6, 3);
+    ctx.fill();
+  } else {
+    // Sprout leaf crest
+    ctx.fillStyle = "#76e076";
+    ctx.beginPath();
+    ctx.ellipse(-10, -16, 7, 3.5, -0.45, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // belly stripe
   ctx.fillStyle = colors.secondary;
   ctx.beginPath();
-  roundedRectPath(ctx, -26, 6, 52, 12, 6);
+  roundedRectPath(ctx, -(bodyWidth * 0.44), 5, bodyWidth * 0.88, Math.max(9, bodyHeight * 0.36), 5);
   ctx.fill();
 
   // antenna

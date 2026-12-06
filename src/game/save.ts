@@ -1,5 +1,5 @@
 import type { SaveData } from "./types";
-import { LEVELS } from "./levelData";
+import { FIRST_LEVEL_ID, LEVELS } from "./levelData";
 import { VEHICLES } from "./vehicles";
 
 const KEY = "crittershift-save-v1";
@@ -13,13 +13,17 @@ const DEFAULT_SAVE: SaveData = {
   unlockedColors: ["copper"],
   selectedColor: "copper",
   levelCompletedOnce: false,
-  unlockedLevelIds: LEVELS.map((level) => level.id),
-  selectedLevelId: "mechanical-garden",
+  unlockedLevelIds: [FIRST_LEVEL_ID],
+  selectedLevelId: FIRST_LEVEL_ID,
+  unlockAllWorlds: false,
   bestTimes: {},
+  worldStars: {},
+  ghostRuns: {},
   unlockedVehicleIds: ["sprout"],
   selectedVehicleId: "sprout",
   vehicleUpgrades: { engine: 0, suspension: 0, jump: 0 },
   muted: false,
+  musicMuted: false,
 };
 
 export function loadSave(): SaveData {
@@ -30,9 +34,22 @@ export function loadSave(): SaveData {
     const unlockedVehicleIds = Array.isArray(parsed.unlockedVehicleIds)
       ? [...new Set(["sprout", ...parsed.unlockedVehicleIds])]
       : DEFAULT_SAVE.unlockedVehicleIds;
-    const selectedLevelId = LEVELS.some((level) => level.id === parsed.selectedLevelId)
+    const validLevelIds = new Set(LEVELS.map((l) => l.id));
+    const savedUnlockedLevels = Array.isArray(parsed.unlockedLevelIds)
+      ? parsed.unlockedLevelIds.filter((id: unknown): id is string => typeof id === "string" && validLevelIds.has(id))
+      : [];
+    // Migrate legacy saves where all 20 were auto-unlocked ONLY if they actually completed multiple worlds;
+    // otherwise keep progressive unlocking starting from World 1 + completed worlds.
+    const unlockedLevelIds = savedUnlockedLevels.length > 0 && savedUnlockedLevels.length < LEVELS.length
+      ? [...new Set([FIRST_LEVEL_ID, ...savedUnlockedLevels])]
+      : parsed.unlockAllWorlds
+        ? LEVELS.map((l) => l.id)
+        : [...new Set([FIRST_LEVEL_ID, ...Object.keys(parsed.bestTimes ?? {}).filter((id) => validLevelIds.has(id))])];
+
+    const selectedLevelId = validLevelIds.has(parsed.selectedLevelId)
+      && (Boolean(parsed.unlockAllWorlds) || unlockedLevelIds.includes(parsed.selectedLevelId))
       ? parsed.selectedLevelId
-      : DEFAULT_SAVE.selectedLevelId;
+      : FIRST_LEVEL_ID;
     const selectedVehicleId = VEHICLES.some((vehicle) => vehicle.id === parsed.selectedVehicleId)
       && unlockedVehicleIds.includes(parsed.selectedVehicleId)
       ? parsed.selectedVehicleId
@@ -45,16 +62,38 @@ export function loadSave(): SaveData {
       ? [...new Set(parsed.collectedEnergyIds.filter((id: unknown): id is string => typeof id === "string"))]
       : DEFAULT_SAVE.collectedEnergyIds;
 
+    const worldStars: Record<string, number> = {};
+    if (parsed.worldStars && typeof parsed.worldStars === "object") {
+      for (const [k, v] of Object.entries(parsed.worldStars)) {
+        if (validLevelIds.has(k) && typeof v === "number" && Number.isFinite(v)) {
+          worldStars[k] = Math.max(0, Math.min(3, Math.floor(v)));
+        }
+      }
+    }
+
+    const ghostRuns: SaveData["ghostRuns"] = {};
+    if (parsed.ghostRuns && typeof parsed.ghostRuns === "object") {
+      for (const [k, frames] of Object.entries(parsed.ghostRuns)) {
+        if (validLevelIds.has(k) && Array.isArray(frames)) {
+          ghostRuns[k] = frames.slice(0, 900);
+        }
+      }
+    }
+
     return {
       ...DEFAULT_SAVE,
       ...parsed,
       hiddenFound,
       collectedEnergyIds,
-      unlockedLevelIds: [...new Set([...DEFAULT_SAVE.unlockedLevelIds, ...(Array.isArray(parsed.unlockedLevelIds) ? parsed.unlockedLevelIds : [])])],
+      unlockedLevelIds,
       selectedLevelId,
+      unlockAllWorlds: Boolean(parsed.unlockAllWorlds),
       bestTimes: parsed.bestTimes && typeof parsed.bestTimes === "object" ? parsed.bestTimes : {},
+      worldStars,
+      ghostRuns,
       unlockedVehicleIds,
       selectedVehicleId,
+      musicMuted: Boolean(parsed.musicMuted),
       vehicleUpgrades: {
         engine: boundedUpgrade(parsed.vehicleUpgrades?.engine),
         suspension: boundedUpgrade(parsed.vehicleUpgrades?.suspension),

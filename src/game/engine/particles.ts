@@ -10,8 +10,19 @@ export interface Particle {
   gravity: number;
 }
 
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
 export class ParticleSystem {
   particles: Particle[] = [];
+  texts: FloatingText[] = [];
 
   spawnBurst(x: number, y: number, color: string, count: number, opts: Partial<Particle> = {}) {
     for (let i = 0; i < count; i++) {
@@ -32,7 +43,7 @@ export class ParticleSystem {
     }
   }
 
-  spawnDust(x: number, y: number, dir: number) {
+  spawnDust(x: number, y: number, dir: number, color = "#f2e9d8") {
     for (let i = 0; i < 4; i++) {
       this.particles.push({
         x: x + (Math.random() - 0.5) * 10,
@@ -41,11 +52,23 @@ export class ParticleSystem {
         vy: -Math.random() * 1.5,
         life: 0.35 + Math.random() * 0.25,
         maxLife: 0.6,
-        size: 2 + Math.random() * 2,
-        color: "#f2e9d8",
+        size: 2 + Math.random() * 2.2,
+        color,
         gravity: 0.05,
       });
     }
+  }
+
+  spawnText(x: number, y: number, text: string, color = "#ffd23f") {
+    this.texts.push({
+      x,
+      y,
+      vy: -52,
+      text,
+      color,
+      life: 1.15,
+      maxLife: 1.15,
+    });
   }
 
   update(dt: number) {
@@ -56,6 +79,13 @@ export class ParticleSystem {
       p.vy += p.gravity;
     }
     this.particles = this.particles.filter((p) => p.life > 0);
+
+    for (const ft of this.texts) {
+      ft.life -= dt;
+      ft.y += ft.vy * dt;
+      ft.vy *= 0.96;
+    }
+    this.texts = this.texts.filter((ft) => ft.life > 0);
   }
 
   draw(ctx: CanvasRenderingContext2D, toScreenX: (x: number) => number, toScreenY: (y: number) => number) {
@@ -68,5 +98,21 @@ export class ParticleSystem {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    for (const ft of this.texts) {
+      const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.6);
+      const sx = toScreenX(ft.x);
+      const sy = toScreenY(ft.y);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "900 18px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.strokeText(ft.text, sx, sy);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, sx, sy);
+      ctx.restore();
+    }
   }
 }

@@ -20,13 +20,45 @@ type SfxName =
   | "boost"
   | "smash";
 
+type BiomeScenery = "garden" | "hollow" | "canopy" | "desert" | "alpine";
+
+const BIOME_ARPEGGIOS: Record<BiomeScenery, { notes: number[]; bass: number[]; tempoMs: number }> = {
+  garden: {
+    notes: [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880, 698.46],
+    bass: [261.63, 293.66],
+    tempoMs: 420,
+  },
+  hollow: {
+    notes: [440, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 698.46],
+    bass: [220, 196],
+    tempoMs: 460,
+  },
+  canopy: {
+    notes: [587.33, 739.99, 880, 739.99, 659.25, 783.99, 987.77, 783.99],
+    bass: [293.66, 246.94],
+    tempoMs: 390,
+  },
+  desert: {
+    notes: [440, 554.37, 659.25, 880, 659.25, 554.37, 587.33, 739.99],
+    bass: [220, 293.66],
+    tempoMs: 430,
+  },
+  alpine: {
+    notes: [493.88, 659.25, 739.99, 987.77, 739.99, 659.25, 587.33, 880],
+    bass: [246.94, 196],
+    tempoMs: 400,
+  },
+};
+
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private musicTimer: number | null = null;
   private musicStep = 0;
   private musicPlaying = false;
+  private biome: BiomeScenery = "garden";
   muted = false;
+  musicMuted = false;
 
   private ensure() {
     if (this.ctx) return;
@@ -34,7 +66,7 @@ export class AudioManager {
       const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5;
+      this.master.gain.value = this.muted ? 0 : 0.45;
       this.master.connect(this.ctx.destination);
     } catch {
       this.ctx = null;
@@ -48,10 +80,25 @@ export class AudioManager {
     }
   }
 
+  setBiome(biome: BiomeScenery) {
+    this.biome = biome;
+  }
+
   setMuted(muted: boolean) {
     this.muted = muted;
-    if (this.master) this.master.gain.value = muted ? 0 : 0.5;
+    if (this.master) this.master.gain.value = muted ? 0 : 0.45;
     if (!muted) {
+      this.resume();
+      this.scheduleMusic();
+    }
+  }
+
+  setMusicMuted(musicMuted: boolean) {
+    this.musicMuted = musicMuted;
+    if (musicMuted) {
+      if (this.musicTimer !== null) window.clearTimeout(this.musicTimer);
+      this.musicTimer = null;
+    } else if (this.musicPlaying) {
       this.resume();
       this.scheduleMusic();
     }
@@ -73,16 +120,17 @@ export class AudioManager {
   }
 
   private scheduleMusic() {
-    if (!this.musicPlaying || this.musicTimer !== null || !this.ctx || this.muted) return;
-    const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880, 698.46];
-    const note = melody[this.musicStep % melody.length];
-    this.tone(note, 0.32, "sine", note * 1.01, 0.18);
-    if (this.musicStep % 4 === 0) this.tone(note / 2, 0.62, "triangle", note / 2, 0.12);
+    if (!this.musicPlaying || this.musicTimer !== null || !this.ctx || this.muted || this.musicMuted) return;
+    const theme = BIOME_ARPEGGIOS[this.biome] ?? BIOME_ARPEGGIOS.garden;
+    const note = theme.notes[this.musicStep % theme.notes.length];
+    const bassNote = theme.bass[Math.floor(this.musicStep / 4) % theme.bass.length];
+    this.tone(note, 0.36, "triangle", note, 0.085);
+    if (this.musicStep % 4 === 0) this.tone(bassNote, 0.72, "sine", bassNote, 0.09);
     this.musicStep++;
     this.musicTimer = window.setTimeout(() => {
       this.musicTimer = null;
       this.scheduleMusic();
-    }, 360);
+    }, theme.tempoMs);
   }
 
   private tone(freq: number, duration: number, type: OscillatorType = "sine", glideTo?: number, vol = 1) {

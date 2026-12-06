@@ -8,10 +8,26 @@ import { ParticleSystem } from "./particles";
 import { audio } from "./audio";
 import type { LevelDefinition } from "../levelData";
 import type { VehicleDefinition } from "../vehicles";
-import type { ColorScheme, HudSnapshot } from "../types";
+import type { ColorScheme, GhostFrame, HudSnapshot, MovementForm } from "../types";
 
 const { Engine, World, Events } = Matter;
 const HUD_UPDATE_INTERVAL = 1 / 12;
+const GHOST_SAMPLE_INTERVAL = 0.12;
+const GHOST_COLORS: ColorScheme = {
+  id: "ghost",
+  name: "Ghost",
+  cost: 0,
+  primary: "#7dd3fc",
+  secondary: "#e0f2fe",
+  accent: "#ffffff",
+};
+const BIOME_DUST_COLORS: Record<LevelDefinition["background"]["scenery"], string> = {
+  garden: "#bde8be",
+  hollow: "#f5b8d9",
+  canopy: "#b6e6dc",
+  desert: "#f0c276",
+  alpine: "#eaf7ff",
+};
 
 export interface CritterShiftCallbacks {
   onHud: (hud: HudSnapshot) => void;
@@ -23,8 +39,10 @@ export interface CritterShiftCallbacks {
     hidden: number;
     totalHidden: number;
     hiddenIds: string[];
+    ghostFrames: GhostFrame[];
   }) => void;
   onEnergyCollected: (orbId: string) => void;
+  onBonusEnergy?: (amount: number) => void;
 }
 
 const FIXED_DT = 1 / 60;
@@ -63,8 +81,12 @@ export class CritterShiftGame {
   private elapsedMs = 0;
   private levelComplete = false;
   private respawnCooldown = 0;
+  private recoverFlashTimer = 0;
   private dustTimer = 0;
   private hudUpdateAccumulator = 0;
+  private ghostSampleAccumulator = 0;
+  private bestGhost: GhostFrame[];
+  private recordedGhost: GhostFrame[] = [];
 
   private keys = {
     left: false,
@@ -88,7 +110,8 @@ export class CritterShiftGame {
     level: LevelDefinition,
     vehicle: VehicleDefinition,
     upgrades: { engine: number; suspension: number; jump: number },
-    callbacks: CritterShiftCallbacks
+    callbacks: CritterShiftCallbacks,
+    bestGhost: GhostFrame[] = []
   ) {
     this.canvas = canvas;
     const ctx = canvas.getContext("2d");
@@ -96,6 +119,8 @@ export class CritterShiftGame {
     this.ctx = ctx;
     this.callbacks = callbacks;
     this.level = level;
+    this.bestGhost = bestGhost;
+    audio.setBiome(level.background.scenery);
     this.camX = level.startPosition.x;
     this.camY = level.startPosition.y - 60;
     const firstCheckpoint = level.checkpoints[0];
@@ -132,12 +157,24 @@ export class CritterShiftGame {
           }
         },
         onJump: () => audio.play("jump"),
+        onFlip: (count, dir) => {
+          const bonus = count * 2;
+          const label = count >= 2 ? `+${bonus}⚡ ${count}x ${dir.toUpperCase()}FLIP!` : `+${bonus}⚡ ${dir.toUpperCase()}FLIP!`;
+          this.particles.spawnText(this.player.position.x, this.player.position.y - 48, label, "#ffd23f");
+          this.particles.spawnBurst(this.player.position.x, this.player.position.y, "#ffd23f", 14, { gravity: 0.12 });
+          audio.play("hidden");
+          this.callbacks.onBonusEnergy?.(bonus);
+        },
         onFlap: () => {
           audio.play("flap");
           this.particles.spawnBurst(this.player.position.x, this.player.position.y + 8, "#d7ecff", 4, { gravity: 0.05 });
         },
         onFormChange: () => audio.play("transform"),
-        onMagnetAttach: () => audio.play("magnetAttach"),
+        onMagnetAttach: () => {
+          audio.play("magnetAttach");
+          this.particles.spawnBurst(this.player.position.x, this.player.position.y, "#ff5fae", 10, { gravity: 0.04 });
+          this.particles.spawnBurst(this.player.position.x, this.player.position.y, "#9ef2ff", 6, { gravity: 0.04 });
+        },
         onMagnetDetach: () => audio.play("magnetDetach"),
       }
     );
@@ -289,7 +326,7 @@ export class CritterShiftGame {
     if (this.collected.has(id)) return;
     this.collected.add(id);
     this.orbOverrides.delete(id);
-    this.player.refillWings(0.35);
+    this.player.refillWings(0.12);
     audio.play("collect");
     this.particles.spawnBurst(x, y, "#ffd23f", 10);
     this.callbacks.onEnergyCollected(id);
@@ -309,6 +346,7 @@ export class CritterShiftGame {
         this.player.refillWings(1);
         audio.play("hidden");
         this.particles.spawnBurst(b.position.x, b.position.y, "#9ef2ff", 18);
+        this.particles.spawnText(b.position.x, b.position.y - 28, "✦ CRYSTAL!", "#9ef2ff");
       }
     } else if (label.startsWith("bounce:")) {
       const id = label.slice("bounce:".length);
@@ -346,6 +384,7 @@ export class CritterShiftGame {
           this.shakeIntensity = Math.max(this.shakeIntensity, 5);
           this.particles.spawnBurst(entry.body.position.x, entry.body.position.y, "#d99b58", 14, { gravity: 0.25 });
           this.particles.spawnBurst(entry.body.position.x, entry.body.position.y, "#8a5a36", 8, { gravity: 0.3 });
+          this.particles.spawnText(entry.body.position.x, entry.body.position.y - 26, "SMASH!", "#ffb15a");
         }
       }
     } else if (label.startsWith("checkpoint:")) {
@@ -390,6 +429,7 @@ export class CritterShiftGame {
   private triggerRespawn() {
     if (this.respawnCooldown > 0) return;
     this.respawnCooldown = 1.2;
+    this.recoverFlashTimer = 0.75;
     this.shakeIntensity = Math.max(this.shakeIntensity, 7);
     audio.play("hurt");
     this.particles.spawnBurst(this.player.position.x, this.player.position.y, "#ffffff", 12);
@@ -419,6 +459,7 @@ export class CritterShiftGame {
       hidden: this.hiddenFound.size,
       totalHidden: this.level.hiddenCollectibles.length,
       hiddenIds: [...this.hiddenFound],
+      ghostFrames: this.recordedGhost,
     });
   }
 
@@ -443,6 +484,7 @@ export class CritterShiftGame {
 
   private fixedUpdate(dt: number) {
     this.respawnCooldown = Math.max(0, this.respawnCooldown - dt);
+    this.recoverFlashTimer = Math.max(0, this.recoverFlashTimer - dt);
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 18);
     this.elapsedMs += dt * 1000;
     for (const [id, cd] of this.padCooldowns) {
@@ -477,7 +519,7 @@ export class CritterShiftGame {
         this.player.switchForm("roll", this.world.magnetSurfaces);
       } else if (nearMagnet) {
         this.player.switchForm("magnet", this.world.magnetSurfaces);
-      } else if (!this.player.grounded || inUpdraft) {
+      } else if ((!this.player.grounded && this.player.wingEnergy > 0.05) || inUpdraft) {
         this.player.switchForm("glide", this.world.magnetSurfaces, inUpdraft);
       }
       this.pendingForm = false;
@@ -508,14 +550,33 @@ export class CritterShiftGame {
       }
     }
 
-    // dust while rolling fast on the ground or trail while gliding fast
+    // Biome-tinted dust while rolling, wind trail while gliding, sparks on magnet rails
+    const dustColor = BIOME_DUST_COLORS[this.level.background.scenery] ?? "#f2e9d8";
     this.dustTimer -= dt;
     if (this.player.form === "roll" && this.player.grounded && Math.abs(this.player.velocity.x) > 2.5 && this.dustTimer <= 0) {
       this.dustTimer = 0.07;
-      this.particles.spawnDust(this.player.position.x - this.player.facing * 22, this.player.position.y + 16, this.player.facing * Math.sign(this.player.velocity.x || 1));
+      this.particles.spawnDust(this.player.position.x - this.player.facing * 22, this.player.position.y + 16, this.player.facing * Math.sign(this.player.velocity.x || 1), dustColor);
     } else if (this.player.form === "glide" && this.dustTimer <= 0 && Math.hypot(this.player.velocity.x, this.player.velocity.y) > 4) {
       this.dustTimer = 0.09;
-      this.particles.spawnDust(this.player.position.x - this.player.facing * 24, this.player.position.y, this.player.facing);
+      this.particles.spawnDust(this.player.position.x - this.player.facing * 24, this.player.position.y, this.player.facing, "#d7ecff");
+    } else if (this.player.form === "magnet" && this.player.attachedSurface && this.dustTimer <= 0 && Math.hypot(this.player.velocity.x, this.player.velocity.y) > 1.5) {
+      this.dustTimer = 0.08;
+      this.particles.spawnDust(this.player.position.x, this.player.position.y, this.player.facing, "#ff8ad4");
+    }
+
+    // Record PB ghost samples at ~8.3 Hz
+    this.ghostSampleAccumulator += dt;
+    if (this.ghostSampleAccumulator >= GHOST_SAMPLE_INTERVAL && this.recordedGhost.length < 900) {
+      this.ghostSampleAccumulator %= GHOST_SAMPLE_INTERVAL;
+      const m: 0 | 1 | 2 = this.player.form === "glide" ? 1 : this.player.form === "magnet" ? 2 : 0;
+      this.recordedGhost.push({
+        t: Math.round(this.elapsedMs),
+        x: Math.round(this.player.position.x),
+        y: Math.round(this.player.position.y),
+        a: Math.round(this.player.chassis.angle * 100) / 100,
+        f: this.player.facing,
+        m,
+      });
     }
 
     if (this.player.position.y > this.level.deathY) this.triggerRespawn();
@@ -566,9 +627,10 @@ export class CritterShiftGame {
       ),
       grounded: this.player.grounded,
       nearMagnetSurface: nearMagnet,
-      canGlide: !this.player.grounded || inUpdraft,
+      canGlide: (!this.player.grounded && this.player.wingEnergy > 0.05) || inUpdraft,
       wingEnergy: this.player.wingEnergy,
       inUpdraft,
+      recovering: this.recoverFlashTimer > 0,
       magnetAttached: Boolean(this.player.attachedSurface),
       message,
     });
@@ -599,6 +661,27 @@ export class CritterShiftGame {
     });
 
     this.particles.draw(ctx, toX, toY);
+
+    // Draw Personal Best Ghost Shiftling if available
+    this.drawGhost(ctx, toX, toY);
+
+    // High-speed motion streaks
+    const speedRatio = Math.abs(this.player.velocity.x) / Math.max(1, this.player.vehicle.maxSpeed);
+    if (speedRatio > 0.9) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.32, (speedRatio - 0.9) * 0.55)})`;
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 6; i++) {
+        const sy = ((i * 89 + Math.floor(this.timeSec * 30)) % (this.height * 0.75)) + 60;
+        const sx = ((i * 211 - this.timeSec * 900) % this.width + this.width) % this.width;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 55 + i * 8, sy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     const px = toX(this.player.chassis.position.x);
     const py = toY(this.player.chassis.position.y);
@@ -633,5 +716,60 @@ export class CritterShiftGame {
       wb,
       wf
     );
+  }
+
+  private drawGhost(ctx: CanvasRenderingContext2D, toX: (x: number) => number, toY: (y: number) => number) {
+    if (this.bestGhost.length < 2) return;
+    const t = this.elapsedMs;
+    if (t > this.bestGhost[this.bestGhost.length - 1].t) return;
+
+    let lo = 0;
+    let hi = this.bestGhost.length - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (this.bestGhost[mid].t <= t) lo = mid;
+      else hi = mid;
+    }
+    const a = this.bestGhost[lo];
+    const b = this.bestGhost[hi];
+    const span = Math.max(1, b.t - a.t);
+    const ratio = Math.max(0, Math.min(1, (t - a.t) / span));
+    const gx = toX(a.x + (b.x - a.x) * ratio);
+    const gy = toY(a.y + (b.y - a.y) * ratio);
+    const ga = a.a + (b.a - a.a) * ratio;
+    const gForm: MovementForm = a.m === 1 ? "glide" : a.m === 2 ? "magnet" : "roll";
+
+    ctx.save();
+    ctx.globalAlpha = 0.36;
+    drawShiftling(
+      ctx,
+      gx,
+      gy,
+      GHOST_COLORS,
+      {
+        form: gForm,
+        vehicleId: this.player.vehicle.id,
+        wheelRadius: this.player.vehicle.wheelRadius,
+        angle: ga,
+        facing: a.f,
+        squash: 0,
+        wingT: gForm === "glide" ? 1 : 0,
+        magnetGlow: gForm === "magnet" ? 0.6 : 0,
+        eyeBlink: false,
+        transformFlash: 0,
+        grounded: gForm === "roll",
+        airTime: 0,
+        timeSec: this.timeSec,
+        celebrating: false,
+      },
+      null,
+      null
+    );
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "900 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PB", gx, gy - 26);
+    ctx.restore();
   }
 }

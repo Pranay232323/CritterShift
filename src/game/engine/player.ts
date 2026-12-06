@@ -23,6 +23,7 @@ export interface InputState {
 
 export interface PlayerEvents {
   onLand?: (impactSpeed: number) => void;
+  onFlip?: (count: number, direction: "front" | "back") => void;
   onFormChange?: (form: MovementForm) => void;
   onMagnetAttach?: () => void;
   onMagnetDetach?: () => void;
@@ -74,6 +75,8 @@ export class ShiftlingPlayer {
   formCooldown = 0;
   recoverCooldown = 0;
   private idleHold = true;
+  private cumulativeAirRotation = 0;
+  private airSpinRate = 0;
 
   alive = true;
 
@@ -176,13 +179,15 @@ export class ShiftlingPlayer {
 
   switchForm(target: MovementForm, magnetSurfaces: MagnetSurfaceInfo[], glideAllowed = false) {
     if (this.form === target || this.formCooldown > 0) return;
-    if (target === "glide" && !glideAllowed && this.grounded) return;
+    if (target === "glide" && !glideAllowed && (this.grounded || this.wingEnergy <= 0.05)) return;
     if (this.form === "magnet" && this.attachedSurface) this.detachMagnet(true);
     this.form = target;
     this.formCooldown = 0.22;
     this.transformFlash = 1;
 
     this.wingT = 0;
+    this.cumulativeAirRotation = 0;
+    this.airSpinRate = 0;
     if (target === "glide") {
       const liftVelocity = this.wingEnergy > 0.1 || glideAllowed
         ? Math.min(this.chassis.velocity.y, -5.8)
@@ -263,6 +268,8 @@ export class ShiftlingPlayer {
     this.magnetGlow = 0;
     this.formCooldown = 0;
     this.idleHold = true;
+    this.cumulativeAirRotation = 0;
+    this.airSpinRate = 0;
     const chassisY = y - 10;
     Body.setPosition(this.chassis, { x, y: chassisY });
     Body.setVelocity(this.chassis, { x: 0, y: 0 });
@@ -358,14 +365,26 @@ export class ShiftlingPlayer {
       const impact = Math.min(1, Math.abs(this.chassis.velocity.y) / 14);
       this.squash = impact;
       if (impact > 0.15) this.events.onLand?.(impact);
-      // Reward clean high-air landings with preserved forward speed
-      if (this.airTime > 0.35 && Math.abs(normalizeAngle(this.chassis.angle)) < 0.35 && Math.abs(this.chassis.velocity.x) > 4) {
+      // Reward clean high-air landings with preserved forward speed + flip combos!
+      const upright = Math.abs(normalizeAngle(this.chassis.angle));
+      if (this.airTime > 0.35 && upright < 0.38 && Math.abs(this.chassis.velocity.x) > 4) {
         const kick = Math.sign(this.chassis.velocity.x) * 1.1;
         Body.setVelocity(this.chassis, { x: this.chassis.velocity.x + kick, y: this.chassis.velocity.y });
       }
+      const flipCount = Math.floor(Math.abs(this.cumulativeAirRotation) / (Math.PI * 2 * 0.82));
+      if (flipCount >= 1 && upright < 0.65 && this.airTime > 0.4) {
+        const dir: "front" | "back" = this.cumulativeAirRotation >= 0 ? "front" : "back";
+        const speedBoost = (this.facing || 1) * Math.min(3.5, flipCount * 1.6);
+        Body.setVelocity(this.chassis, { x: this.chassis.velocity.x + speedBoost, y: this.chassis.velocity.y });
+        this.events.onFlip?.(flipCount, dir);
+      }
+      this.cumulativeAirRotation = 0;
+      this.airSpinRate = 0;
       this.airTime = 0;
     }
-    if (!this.grounded) this.airTime += dtSec;
+    if (!this.grounded) {
+      this.airTime += dtSec;
+    }
 
     const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (steer !== 0 || input.jumpPressed || input.jumpHeld) {
@@ -411,9 +430,14 @@ export class ShiftlingPlayer {
       }
     }
 
-    // Give the player responsive air-pitch control for cleaner slope landings.
+    // Give the player responsive air-pitch control for flips & cleaner slope landings.
     if (!this.grounded) {
-      Body.setAngularVelocity(this.chassis, Matter.Common.clamp(this.chassis.angularVelocity * 0.95 + steer * 0.02, -0.22, 0.22));
+      const decay = steer === 0 ? 0.72 : 0.9;
+      this.airSpinRate = Matter.Common.clamp(this.airSpinRate * decay + steer * 0.024, -0.15, 0.15);
+      if (Math.abs(this.airSpinRate) > 0.002) {
+        this.moveVehicle({ x: 0, y: 0 }, this.airSpinRate);
+        this.cumulativeAirRotation += this.airSpinRate;
+      }
     } else {
       const uprightAngle = normalizeAngle(this.chassis.angle);
       const rightingStrength = Math.abs(uprightAngle) > 0.75 ? 0.14 : 0.045;
@@ -449,6 +473,15 @@ export class ShiftlingPlayer {
     this.wingT = Math.min(1, this.wingT + dtSec * 4);
     if (this.inUpdraft) {
       this.wingEnergy = Math.min(1, this.wingEnergy + dtSec * 0.65);
+    } else {
+      // Strictly limit non-updraft glide to 1.0 second total before free fall
+      this.wingEnergy = Math.max(0, this.wingEnergy - dtSec * 1.0);
+      if (this.wingEnergy <= 0.005) {
+        this.wingEnergy = 0;
+        this.formCooldown = 0;
+        this.switchForm("roll", []);
+        return;
+      }
     }
 
     const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -461,16 +494,15 @@ export class ShiftlingPlayer {
     }
     if (input.jumpPressed && (this.inUpdraft || this.wingEnergy > 0.06)) {
       vy = Math.min(vy - 2.5 - this.upgrades.jump * 0.09, -3.2);
-      if (!this.inUpdraft) this.wingEnergy = Math.max(0, this.wingEnergy - 0.14);
+      if (!this.inUpdraft) this.wingEnergy = Math.max(0, this.wingEnergy - 0.1);
       this.events.onFlap?.();
     } else if (input.jumpHeld && (this.inUpdraft || this.wingEnergy > 0.01)) {
       vy -= 0.48 + this.upgrades.jump * 0.025;
-      if (!this.inUpdraft) this.wingEnergy = Math.max(0, this.wingEnergy - dtSec * 0.34);
     } else if (vy > 2.4 && (this.inUpdraft || this.wingEnergy > 0.05)) {
-      // Gentle winged glide sink when coasting
+      // Gentle winged glide sink when coasting while energy remains
       vy = vy * 0.92;
     }
-    const maxFall = this.wingEnergy > 0.05 || this.inUpdraft ? 3.2 : 5.6;
+    const maxFall = this.wingEnergy > 0.05 || this.inUpdraft ? 3.2 : 12;
     vy = Matter.Common.clamp(vy, -5.8, maxFall);
 
     for (const body of [this.chassis, this.wheelBack, this.wheelFront]) {

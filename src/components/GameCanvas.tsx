@@ -6,7 +6,7 @@ import { audio } from "../game/engine/audio";
 import HUD from "./HUD";
 import PauseMenu from "./PauseMenu";
 import LevelCompleteScreen from "./LevelCompleteScreen";
-import { getLevelById } from "../game/levelData";
+import { getLevelById, LEVELS } from "../game/levelData";
 import { getVehicle } from "../game/vehicles";
 
 export default function GameCanvas() {
@@ -19,6 +19,7 @@ export default function GameCanvas() {
   const updateHud = useGameStore((s) => s.updateHud);
   const completeLevel = useGameStore((s) => s.completeLevel);
   const bankEnergy = useGameStore((s) => s.bankEnergy);
+  const bankBonusEnergy = useGameStore((s) => s.bankBonusEnergy);
   const save = useGameStore((s) => s.save);
   const selectedLevelId = useGameStore((s) => s.selectedLevelId);
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
@@ -31,6 +32,7 @@ export default function GameCanvas() {
     if (!canvas || !container) return;
 
     audio.setMuted(save.muted);
+    audio.setMusicMuted(save.musicMuted);
     const game = new CritterShiftGame(
       canvas,
       getColorScheme(save.selectedColor),
@@ -43,7 +45,9 @@ export default function GameCanvas() {
           completeLevel(stats);
         },
         onEnergyCollected: bankEnergy,
-      }
+        onBonusEnergy: bankBonusEnergy,
+      },
+      save.ghostRuns?.[selectedLevelId] ?? []
     );
     gameRef.current = game;
 
@@ -74,9 +78,11 @@ export default function GameCanvas() {
   }, [status]);
 
   useEffect(() => {
+    audio.setMuted(save.muted);
+    audio.setMusicMuted(save.musicMuted);
     if (status === "playing") audio.setMusicPlaying(true);
     else audio.setMusicPlaying(false);
-  }, [status]);
+  }, [status, save.muted, save.musicMuted]);
 
   // Escape toggles pause.
   useEffect(() => {
@@ -90,12 +96,17 @@ export default function GameCanvas() {
     return () => window.removeEventListener("keydown", handler);
   }, [setStatus]);
 
+  const activeLevel = getLevelById(selectedLevelId);
+  const worldNumber = Math.max(1, LEVELS.findIndex((l) => l.id === activeLevel.id) + 1);
+
   return (
     <div ref={containerRef} className="relative h-screen w-full overflow-hidden bg-sky-200">
       <canvas ref={canvasRef} className="block h-full w-full" />
       <HUD
         onPause={() => setStatus("paused")}
-        levelName={getLevelById(selectedLevelId).name}
+        levelName={activeLevel.name}
+        levelSubtitle={activeLevel.subtitle}
+        worldNumber={worldNumber}
         onControl={(control, active) => gameRef.current?.setControl(control, active)}
         onAction={(action) => gameRef.current?.triggerAction(action)}
       />

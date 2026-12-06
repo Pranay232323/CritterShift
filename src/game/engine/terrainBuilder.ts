@@ -72,13 +72,53 @@ export function buildWorld(level: LevelDefinition): BuiltWorld {
     })
   );
 
-  // Ground chains
-  for (const chain of level.groundPolylines) {
+  // Ground chains + solid cliff side walls so players can never enter inside terrain under gaps
+  for (let cIdx = 0; cIdx < level.groundPolylines.length; cIdx++) {
+    const chain = level.groundPolylines[cIdx];
     for (let i = 0; i < chain.length - 1; i++) {
       const a = chain[i];
       const b = chain[i + 1];
       if (Math.hypot(b.x - a.x, b.y - a.y) < 1) continue;
       staticBodies.push(segmentBody(a.x, a.y, b.x, b.y, 12, "ground"));
+    }
+    if (chain.length >= 2) {
+      const wallDepth = Math.max(400, level.deathY + 250);
+      const first = chain[0];
+      const last = chain[chain.length - 1];
+      if (cIdx > 0) {
+        const leftWallH = wallDepth - (first.y + 8);
+        if (leftWallH > 20) {
+          staticBodies.push(
+            Bodies.rectangle(first.x + 14, first.y + 8 + leftWallH / 2, 28, leftWallH, {
+              isStatic: true,
+              friction: 0.02,
+              frictionStatic: 0,
+              restitution: 0.08,
+              chamfer: { radius: 4 },
+              label: "cliff-wall",
+              collisionFilter: { category: CAT.GROUND, mask: 0xffffffff },
+              render: { visible: false },
+            })
+          );
+        }
+      }
+      if (cIdx < level.groundPolylines.length - 1) {
+        const rightWallH = wallDepth - (last.y + 8);
+        if (rightWallH > 20) {
+          staticBodies.push(
+            Bodies.rectangle(last.x - 14, last.y + 8 + rightWallH / 2, 28, rightWallH, {
+              isStatic: true,
+              friction: 0.02,
+              frictionStatic: 0,
+              restitution: 0.08,
+              chamfer: { radius: 4 },
+              label: "cliff-wall",
+              collisionFilter: { category: CAT.GROUND, mask: 0xffffffff },
+              render: { visible: false },
+            })
+          );
+        }
+      }
     }
   }
 
