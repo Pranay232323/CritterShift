@@ -337,7 +337,7 @@ export class CritterShiftGame {
       }
     } else if (label.endsWith(":crate") && !this.brokenObstacles.has(label)) {
       const speed = Math.hypot(this.player.velocity.x, this.player.velocity.y);
-      if (speed >= 7.2 || (this.player.form === "glide" && this.player.velocity.y > 3.5)) {
+      if (speed >= 5.8 || (this.player.form === "glide" && this.player.velocity.y > 3.0)) {
         const entry = this.world.obstacleBodies.get(label);
         if (entry) {
           this.brokenObstacles.add(label);

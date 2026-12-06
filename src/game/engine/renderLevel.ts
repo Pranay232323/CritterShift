@@ -204,19 +204,21 @@ export function renderLevel(
     if (x + w < -margin || x > width + margin) continue;
     const y = toY(pad.y ?? 560);
     ctx.save();
+    ctx.translate(x + w / 2, y);
+    if (pad.angle) ctx.rotate(pad.angle);
     ctx.fillStyle = "#1c2c44";
-    ctx.fillRect(x, y - 8, w, 10);
+    ctx.fillRect(-w / 2, -8, w, 10);
     ctx.strokeStyle = "#5eead4";
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y - 8, w, 10);
+    ctx.strokeRect(-w / 2, -8, w, 10);
     const chevronPhase = (opts.timeSec * 60) % 22;
     ctx.strokeStyle = "#ffd23f";
     ctx.lineWidth = 2.5;
-    for (let cx = x + 10 + chevronPhase; cx < x + w - 8; cx += 22) {
+    for (let cx = -w / 2 + 10 + chevronPhase; cx < w / 2 - 8; cx += 22) {
       ctx.beginPath();
-      ctx.moveTo(cx - 5, y - 6);
-      ctx.lineTo(cx + 2, y - 3);
-      ctx.lineTo(cx - 5, y);
+      ctx.moveTo(cx - 5, -6);
+      ctx.lineTo(cx + 2, -3);
+      ctx.lineTo(cx - 5, 0);
       ctx.stroke();
     }
     ctx.restore();
@@ -233,6 +235,7 @@ export function renderLevel(
     const cx = x + w / 2;
     ctx.save();
     ctx.translate(cx, y);
+    if (pad.angle) ctx.rotate(pad.angle);
     ctx.scale(1 + (1 - squashY) * 0.35, squashY);
     if (level.background.scenery === "hollow") {
       // Mushroom stem + bouncy spotted cap
@@ -329,7 +332,7 @@ export function renderLevel(
   for (const cp of level.checkpoints) {
     const x = toX(cp.x);
     if (x < -margin || x > width + margin) continue;
-    const y = toY(cp.y + 70);
+    const y = toY(cp.y + 56);
     const active = opts.activeCheckpointId === cp.id;
     ctx.strokeStyle = "#5a4634";
     ctx.lineWidth = 5;

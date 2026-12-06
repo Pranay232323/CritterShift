@@ -73,6 +73,7 @@ export class ShiftlingPlayer {
 
   formCooldown = 0;
   recoverCooldown = 0;
+  private idleHold = true;
 
   alive = true;
 
@@ -192,26 +193,59 @@ export class ShiftlingPlayer {
       this.airTime = 0;
     }
     if (target === "magnet") {
-      for (const surf of magnetSurfaces) {
-        if (this.nearMagnetZones.has(surf.id)) {
-          this.tryAttach(surf);
-          break;
-        }
-      }
+      this.attachNearestSurface(magnetSurfaces);
     }
     this.events.onFormChange?.(this.form);
   }
 
+  private setMagnetSolidCollision(enabled: boolean) {
+    const mask = enabled ? 0xffffffff : (0xffffffff & ~CAT.MAGNET_SOLID);
+    for (const body of [this.chassis, this.wheelBack, this.wheelFront]) {
+      if (body) body.collisionFilter.mask = mask;
+    }
+  }
+
+  private distanceToSegment(surf: MagnetSurfaceInfo, px: number, py: number): number {
+    const relX = px - surf.x1;
+    const relY = py - surf.y1;
+    const t = Matter.Common.clamp(relX * surf.tx + relY * surf.ty, 0, surf.length);
+    const closestX = surf.x1 + surf.tx * t;
+    const closestY = surf.y1 + surf.ty * t;
+    return Math.hypot(px - closestX, py - closestY);
+  }
+
+  private attachNearestSurface(magnetSurfaces: MagnetSurfaceInfo[]) {
+    let best: MagnetSurfaceInfo | null = null;
+    let bestDist = Infinity;
+    for (const surf of magnetSurfaces) {
+      if (!this.nearMagnetZones.has(surf.id)) continue;
+      const dist = this.distanceToSegment(surf, this.chassis.position.x, this.chassis.position.y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = surf;
+      }
+    }
+    if (best) this.tryAttach(best);
+  }
+
   private tryAttach(surf: MagnetSurfaceInfo) {
     this.attachedSurface = surf;
+    this.setMagnetSolidCollision(false);
     const rel = { x: this.chassis.position.x - surf.x1, y: this.chassis.position.y - surf.y1 };
     this.magnetT = rel.x * surf.tx + rel.y * surf.ty;
     this.magnetT = Matter.Common.clamp(this.magnetT, 8, surf.length - 8);
     this.magnetSide = Math.sign(rel.x * surf.nx + rel.y * surf.ny) >= 0 ? 1 : -1;
+    for (const body of [this.chassis, this.wheelBack, this.wheelFront]) {
+      if (body) {
+        Body.setVelocity(body, { x: 0, y: 0 });
+        Body.setAngularVelocity(body, 0);
+      }
+    }
     this.events.onMagnetAttach?.();
   }
 
   private detachMagnet(silent = false) {
+    this.setMagnetSolidCollision(true);
     if (!this.attachedSurface) return;
     const surf = this.attachedSurface;
     this.attachedSurface = null;
@@ -228,13 +262,15 @@ export class ShiftlingPlayer {
     this.nearMagnetZones.clear();
     this.magnetGlow = 0;
     this.formCooldown = 0;
-    Body.setPosition(this.chassis, { x, y: y - 10 });
+    this.idleHold = true;
+    const chassisY = y - 10;
+    Body.setPosition(this.chassis, { x, y: chassisY });
     Body.setVelocity(this.chassis, { x: 0, y: 0 });
     Body.setAngularVelocity(this.chassis, 0);
     Body.setAngle(this.chassis, 0);
     if (this.wheelBack && this.wheelFront) {
-      const backOffset = { x: x - this.wheelOffsetX, y: y + this.wheelOffsetY };
-      const frontOffset = { x: x + this.wheelOffsetX, y: y + this.wheelOffsetY };
+      const backOffset = { x: x - this.wheelOffsetX, y: chassisY + this.wheelOffsetY };
+      const frontOffset = { x: x + this.wheelOffsetX, y: chassisY + this.wheelOffsetY };
       Body.setPosition(this.wheelBack, backOffset);
       Body.setPosition(this.wheelFront, frontOffset);
       Body.setVelocity(this.wheelBack, { x: 0, y: 0 });
@@ -332,14 +368,25 @@ export class ShiftlingPlayer {
     if (!this.grounded) this.airTime += dtSec;
 
     const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (steer !== 0 || input.jumpPressed || input.jumpHeld) {
+      this.idleHold = false;
+    }
 
     const enginePower = this.vehicle.drive + this.upgrades.engine * 0.035;
     const topSpeed = this.vehicle.maxSpeed + this.upgrades.engine * 0.8;
     const burstMax = topSpeed * 1.55;
-    const horizontalDrive = steer * (this.grounded ? enginePower : enginePower * 0.32);
+    const horizontalDrive = steer * (this.grounded ? enginePower : enginePower * 0.34);
     const currentVx = this.chassis.velocity.x;
-    let horizontalSpeed = steer === 0 ? currentVx * 0.997 : currentVx;
-    if (steer !== 0) {
+    let horizontalSpeed = currentVx;
+    if (steer === 0) {
+      if (this.idleHold && this.grounded) {
+        horizontalSpeed = 0;
+      } else if (this.grounded && Math.abs(currentVx) < 1.1) {
+        horizontalSpeed = currentVx * 0.78;
+      } else {
+        horizontalSpeed = currentVx * 0.996;
+      }
+    } else {
       const pushingSameWay = Math.sign(steer) === Math.sign(currentVx);
       if (!pushingSameWay || Math.abs(currentVx) < topSpeed) {
         horizontalSpeed = currentVx + horizontalDrive;
@@ -353,7 +400,8 @@ export class ShiftlingPlayer {
     }
     horizontalSpeed = Matter.Common.clamp(horizontalSpeed, -burstMax, burstMax);
 
-    Body.setVelocity(this.chassis, { x: horizontalSpeed, y: this.chassis.velocity.y });
+    const verticalVelocity = this.idleHold && this.grounded ? Math.min(this.chassis.velocity.y, 0.25) : this.chassis.velocity.y;
+    Body.setVelocity(this.chassis, { x: horizontalSpeed, y: verticalVelocity });
     if (this.wheelBack) Body.setVelocity(this.wheelBack, { x: horizontalSpeed, y: this.wheelBack.velocity.y });
     if (this.wheelFront) Body.setVelocity(this.wheelFront, { x: horizontalSpeed, y: this.wheelFront.velocity.y });
     const targetWheelSpin = horizontalSpeed / this.vehicle.wheelRadius;
@@ -368,10 +416,11 @@ export class ShiftlingPlayer {
       Body.setAngularVelocity(this.chassis, Matter.Common.clamp(this.chassis.angularVelocity * 0.95 + steer * 0.02, -0.22, 0.22));
     } else {
       const uprightAngle = normalizeAngle(this.chassis.angle);
+      const rightingStrength = Math.abs(uprightAngle) > 0.75 ? 0.14 : 0.045;
       Body.setAngularVelocity(this.chassis, Matter.Common.clamp(
-        this.chassis.angularVelocity * 0.72 - uprightAngle * 0.045,
-        -0.16,
-        0.16
+        this.chassis.angularVelocity * 0.72 - uprightAngle * rightingStrength,
+        -0.22,
+        0.22
       ));
     }
 
@@ -452,12 +501,7 @@ export class ShiftlingPlayer {
       const vx = Matter.Common.clamp(this.chassis.velocity.x + steer * drive * 0.6, -topSpeed, topSpeed);
       Body.setVelocity(this.chassis, { x: vx, y: Matter.Common.clamp(this.chassis.velocity.y, -12, 12) });
 
-      for (const surf of magnetSurfaces) {
-        if (this.nearMagnetZones.has(surf.id)) {
-          this.tryAttach(surf);
-          break;
-        }
-      }
+      this.attachNearestSurface(magnetSurfaces);
       this.grounded = this.groundedTimer > 0;
       this.groundedTimer = Math.max(0, this.groundedTimer - dtSec);
       return;
@@ -482,23 +526,33 @@ export class ShiftlingPlayer {
       x: Number(input.right) - Number(input.left),
       y: Number(input.down) - Number(input.up),
     };
-    const speedPerStep = 3.2 + (this.vehicle.maxSpeed - 12) * 0.22 + this.upgrades.engine * 0.32;
-    const amount = (direction.x * surf.tx + direction.y * surf.ty) * speedPerStep;
+    const speedPerStep = 3.6 + (this.vehicle.maxSpeed - 12) * 0.22 + this.upgrades.engine * 0.32;
+    const isVerticalRail = Math.abs(surf.tx) < 0.35;
+    const effectiveDirY = direction.y === 0 && isVerticalRail && direction.x !== 0
+      ? direction.x * Math.sign(surf.ty || 1)
+      : direction.y;
+    const amount = (direction.x * surf.tx + effectiveDirY * surf.ty) * speedPerStep;
     let nextT = Matter.Common.clamp(this.magnetT + amount, 0, surf.length);
-    const endpoint = this.magnetT + amount < 0
-      ? "start"
-      : this.magnetT + amount > surf.length
-        ? "end"
-        : this.magnetT <= 1
-          ? "start"
-          : this.magnetT >= surf.length - 1
-            ? "end"
-            : null;
+
+    // Trigger endpoint routing when reaching/overshooting an endpoint OR when pressing a branch key near an endpoint.
+    const rawTangentSpeed = direction.x * surf.tx + direction.y * surf.ty;
+    const wantsBranchKey = Math.abs(rawTangentSpeed) < 0.5 || (direction.x !== 0 && direction.y !== 0);
+    const perpTolerance = Math.abs(rawTangentSpeed) < 0.5 ? 28 : wantsBranchKey ? 16 : 4;
+    const hitStart = this.magnetT + amount < 0 || (this.magnetT <= perpTolerance && (amount <= 0 || wantsBranchKey));
+    const hitEnd = this.magnetT + amount > surf.length || (this.magnetT >= surf.length - perpTolerance && (amount >= 0 || wantsBranchKey));
+    const endpoint = hitStart && this.magnetT <= perpTolerance ? "start" : hitEnd && this.magnetT >= surf.length - perpTolerance ? "end" : null;
+
     if (endpoint && (direction.x !== 0 || direction.y !== 0)) {
       const atStart = endpoint === "start";
       const joint = atStart ? { x: surf.x1, y: surf.y1 } : { x: surf.x2, y: surf.y2 };
-      const requestLength = Math.hypot(direction.x, direction.y) || 1;
-      const request = { x: direction.x / requestLength, y: direction.y / requestLength };
+      // Use explicit 2D input first so pressing ←/→ on a vertical rail turns onto horizontal branches,
+      // and pressing ↑/↓ on a horizontal rail turns onto vertical branches!
+      const rawLen = Math.hypot(direction.x, direction.y) || 1;
+      const request = { x: direction.x / rawLen, y: direction.y / rawLen };
+      const continueAlignment = this.magnetT + amount >= 0 && this.magnetT + amount <= surf.length
+        ? (atStart ? surf.tx * request.x + surf.ty * request.y : -surf.tx * request.x - surf.ty * request.y)
+        : -1;
+
       const route = magnetSurfaces
         .filter((candidate) => candidate.id !== surf.id)
         .map((candidate) => {
@@ -512,18 +566,54 @@ export class ShiftlingPlayer {
           return { candidate, startsAtJoint, endsAtJoint, outgoing };
         })
         .filter((candidate) => candidate.outgoing !== null)
-        .map((candidate) => ({
-          ...candidate,
-          alignment: candidate.outgoing!.x * request.x + candidate.outgoing!.y * request.y,
-        }))
+        .map((candidate) => {
+          const baseAlign = candidate.outgoing!.x * request.x + candidate.outgoing!.y * request.y;
+          // If the player explicitly holds ↑/↓ while on a horizontal rail, prefer vertical branches on ties
+          const verticalPreference = !isVerticalRail && direction.y !== 0 && Math.abs(candidate.outgoing!.y) > 0.7 ? 0.15 : 0;
+          return {
+            ...candidate,
+            alignment: baseAlign + verticalPreference,
+          };
+        })
         .sort((a, b) => b.alignment - a.alignment)[0];
 
-      if (route && route.alignment > 0.5) {
+      const overshotEnd = (atStart && this.magnetT + amount < 0) || (!atStart && this.magnetT + amount > surf.length);
+      let chosen = route && route.alignment > 0.45 && route.alignment > continueAlignment + 0.05 ? route : null;
+
+      // Smooth 90-degree corner wrap when holding ←/→ past the end of a ceiling onto a side vertical rail
+      if (!chosen && overshotEnd && direction.x !== 0 && direction.y === 0) {
+        chosen = magnetSurfaces
+          .filter((candidate) => candidate.id !== surf.id && Math.abs(candidate.tx) < 0.35)
+          .map((candidate) => {
+            const startsAtJoint = Math.hypot(candidate.x1 - joint.x, candidate.y1 - joint.y) <= 24;
+            const endsAtJoint = Math.hypot(candidate.x2 - joint.x, candidate.y2 - joint.y) <= 24;
+            const outgoing = startsAtJoint
+              ? { x: candidate.tx, y: candidate.ty }
+              : endsAtJoint
+                ? { x: -candidate.tx, y: -candidate.ty }
+                : null;
+            return { candidate, startsAtJoint, endsAtJoint, outgoing, alignment: 1 };
+          })
+          .find(
+            (c) =>
+              c.outgoing !== null &&
+              direction.x * Math.sign(c.candidate.ty || 1) * c.outgoing.y > 0.5
+          ) ?? null;
+      }
+
+      if (chosen) {
+        const prevTravel = atStart ? { x: -surf.tx, y: -surf.ty } : { x: surf.tx, y: surf.ty };
+        const nextTravel = chosen.outgoing!;
+        const turnAngle = Math.atan2(
+          prevTravel.x * nextTravel.y - prevTravel.y * nextTravel.x,
+          prevTravel.x * nextTravel.x + prevTravel.y * nextTravel.y
+        );
         const previousNormal = { x: surf.nx * this.magnetSide, y: surf.ny * this.magnetSide };
-        const nextSide = route.candidate.nx * previousNormal.x + route.candidate.ny * previousNormal.y >= 0 ? 1 : -1;
-        this.attachedSurface = route.candidate;
+        const rotatedNormal = Matter.Vector.rotate(previousNormal, turnAngle);
+        const nextSide = chosen.candidate.nx * rotatedNormal.x + chosen.candidate.ny * rotatedNormal.y >= 0 ? 1 : -1;
+        this.attachedSurface = chosen.candidate;
         this.magnetSide = nextSide;
-        nextT = route.startsAtJoint ? 0 : route.candidate.length;
+        nextT = chosen.startsAtJoint ? Math.min(4, chosen.candidate.length) : Math.max(0, chosen.candidate.length - 4);
       }
     }
 
@@ -537,8 +627,14 @@ export class ShiftlingPlayer {
     const targetAngle = this.magnetSide > 0 ? baseAngle + Math.PI : baseAngle;
     const angleDelta = normalizeAngle(targetAngle - this.chassis.angle);
     this.moveVehicle(delta, angleDelta);
-    const routeSpeed = (direction.x * activeSurface.tx + direction.y * activeSurface.ty) * speedPerStep;
-    const velocity = { x: activeSurface.tx * routeSpeed, y: activeSurface.ty * routeSpeed };
+
+    const activeVertical = Math.abs(activeSurface.tx) < 0.35;
+    const routeDirY = direction.y === 0 && activeVertical && direction.x !== 0
+      ? direction.x * Math.sign(activeSurface.ty || 1)
+      : direction.y;
+    const routeSpeed = (direction.x * activeSurface.tx + routeDirY * activeSurface.ty) * speedPerStep;
+    const gravityCancel = this.engine.gravity.y * this.engine.gravity.scale * (1000 / 60) * (1000 / 60);
+    const velocity = { x: activeSurface.tx * routeSpeed, y: activeSurface.ty * routeSpeed - gravityCancel };
     for (const body of [this.chassis, this.wheelBack, this.wheelFront]) {
       if (body) Body.setVelocity(body, velocity);
     }

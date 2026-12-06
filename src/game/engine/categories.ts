@@ -8,4 +8,5 @@ export const CAT = {
   FINISH: 0x0020,
   MAGNET_ZONE: 0x0040,
   INTERACTIVE: 0x0080,
+  MAGNET_SOLID: 0x0100,
 } as const;

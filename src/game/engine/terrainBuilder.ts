@@ -39,14 +39,16 @@ function segmentBody(x1: number, y1: number, x2: number, y2: number, thickness: 
   const angle = Math.atan2(dy, dx);
   const cx = (x1 + x2) / 2;
   const cy = (y1 + y2) / 2;
-  const body = Bodies.rectangle(cx, cy, length + 8, thickness, {
+  const isMagnet = label === "magnet-surface";
+  const body = Bodies.rectangle(cx, cy, isMagnet ? length : length + thickness * 0.75, thickness, {
     isStatic: true,
     angle,
     friction: label === "ground" ? 0.65 : 0.8,
     frictionStatic: 0.9,
     restitution: 0,
+    chamfer: { radius: Math.max(2, thickness * 0.45), quality: 6 },
     label,
-    collisionFilter: { category: CAT.GROUND, mask: 0xffffffff },
+    collisionFilter: { category: isMagnet ? CAT.MAGNET_SOLID : CAT.GROUND, mask: 0xffffffff },
     render: { visible: false },
   });
   return body;
@@ -55,6 +57,20 @@ function segmentBody(x1: number, y1: number, x2: number, y2: number, thickness: 
 export function buildWorld(level: LevelDefinition): BuiltWorld {
   const staticBodies: Matter.Body[] = [];
   const sensorBodies: Matter.Body[] = [];
+
+  // Invisible left boundary wall so the player cannot reverse off the world start
+  const firstPoint = level.groundPolylines[0]?.[0];
+  const leftWallX = (firstPoint ? firstPoint.x : level.worldMinX) + 24;
+  staticBodies.push(
+    Bodies.rectangle(leftWallX - 25, 300, 50, 1400, {
+      isStatic: true,
+      friction: 0.1,
+      restitution: 0.15,
+      label: "boundary",
+      collisionFilter: { category: CAT.GROUND, mask: 0xffffffff },
+      render: { visible: false },
+    })
+  );
 
   // Ground chains
   for (const chain of level.groundPolylines) {
@@ -86,8 +102,9 @@ export function buildWorld(level: LevelDefinition): BuiltWorld {
     const body = Bodies.rectangle(obstacle.x + obstacle.w / 2, obstacle.y + obstacle.h / 2, obstacle.w, obstacle.h, {
       isStatic: true,
       angle: obstacle.angle ?? 0,
-      friction: 0.8,
+      friction: 0.25,
       restitution: 0.05,
+      chamfer: { radius: 4 },
       label,
       collisionFilter: { category: CAT.GROUND, mask: 0xffffffff },
       render: { visible: false },
@@ -102,11 +119,13 @@ export function buildWorld(level: LevelDefinition): BuiltWorld {
     const w = pad.w ?? 86;
     const y = pad.y ?? 560;
     const power = pad.power ?? 12.5;
-    const resolved: Required<BouncePad> = { id: pad.id, x: pad.x, y, w, power };
+    const angle = pad.angle ?? 0;
+    const resolved: Required<BouncePad> = { id: pad.id, x: pad.x, y, w, power, angle };
     bouncePadMap.set(pad.id, resolved);
     const body = Bodies.rectangle(pad.x + w / 2, y - 10, w, 24, {
       isStatic: true,
       isSensor: true,
+      angle,
       label: `bounce:${pad.id}`,
       collisionFilter: { category: CAT.INTERACTIVE, mask: CAT.PLAYER },
       render: { visible: false },
@@ -120,11 +139,13 @@ export function buildWorld(level: LevelDefinition): BuiltWorld {
     const w = pad.w ?? 120;
     const y = pad.y ?? 560;
     const power = pad.power ?? 1.45;
-    const resolved: Required<BoostPad> = { id: pad.id, x: pad.x, y, w, power };
+    const angle = pad.angle ?? 0;
+    const resolved: Required<BoostPad> = { id: pad.id, x: pad.x, y, w, power, angle };
     boostPadMap.set(pad.id, resolved);
     const body = Bodies.rectangle(pad.x + w / 2, y - 10, w, 24, {
       isStatic: true,
       isSensor: true,
+      angle,
       label: `boost:${pad.id}`,
       collisionFilter: { category: CAT.INTERACTIVE, mask: CAT.PLAYER },
       render: { visible: false },
